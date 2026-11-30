@@ -359,9 +359,6 @@ Niño de **44 meses**, que vive a **98 m s. n. m.** y cuya **madre tiene anemia*
 5. **Uso recomendado:** priorizar a qué niños medir la hemoglobina primero. **No reemplaza** el dosaje.
 :::
 
-::: {.card title="Próximo paso"}
-Responder la segunda parte de la pregunta: **entrenar el modelo con la ENDES 2024 y evaluarlo con la ENDES 2025** (validación temporal), revisando su discriminación, su calibración y su desempeño por área y altitud.
-:::
 
 ## Row
 
@@ -372,9 +369,21 @@ Responder la segunda parte de la pregunta: **entrenar el modelo con la ENDES 202
 - **Pendiente:** la validación temporal (entrenar con 2024 y evaluar con 2025) y el desempeño por área y altitud.
 :::
 
-::: {.card title="Datos, ética y reproducibilidad"}
-- **Fuente:** ENDES 2024 (código 968) y 2025 (código 1036), INEI. Microdatos públicos y anonimizados.
-- **Protección de datos:** son datos de salud de menores (Ley N.° 29733). Este tablero muestra **resultados agregados** y un caso anonimizado (sin identificadores); los microdatos y el conjunto curado no se publican.
-- **Reproducibilidad:** semilla 2026; R 4.5.2 (renv); Python 3.13.18, scikit-learn 1.6.1, shap 0.54.1, lime 0.2.0.1.
-- **Código:** [github.com/yosly89ba-star/Proyecto_grupo1CCI](https://github.com/yosly89ba-star/Proyecto_grupo1CCI) · DOI: *[se completa con Zenodo]*
+```{r}
+#| title: "Reproducibilidad: versiones y recursos para repetir el análisis"
+tibble(
+  Elemento = c("Semilla", "R", "Python", "Cuadernos", "Repositorio", "Datos"),
+  Detalle = c("2026",
+              "4.5.2 (versiones en renv.lock)",
+              "3.13.18 · scikit-learn 1.6.1 · shap 0.54.1 · lime 0.2.0.1 (requirements.txt)",
+              "S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb",
+              "github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: [completar con Zenodo]",
+              "Microdatos públicos del INEI (ENDES 2024, código 968; ENDES 2025, código 1036); el conjunto curado no se publica (Ley N.° 29733). Este tablero muestra resultados agregados y un caso anonimizado.")) |>
+  knitr::kable()
+```
+
+## Row {height=25%}
+
+::: {.card title="Declaración de uso de IA generativa"}
+Se utilizó Claude (Anthropic) como apoyo para estructurar el código de limpieza y del análisis exploratorio en R, y para adaptar el código de modelado e interpretación en Python y redactar la interpretación de los resultados. Todas las cifras se verificaron ejecutando el código sobre los microdatos de la ENDES, y las decisiones metodológicas fueron revisadas por el equipo.
 :::
