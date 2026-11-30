@@ -613,7 +613,7 @@ tibble(
 
 ## Modelo interpretado y umbral
 
-Para la interpretación se usó un bosque aleatorio de 300 árboles con desempeño equivalente (AUC 0,745 ± 0,008 en validación cruzada y 0,754 en la prueba final), porque permite calcular valores SHAP exactos y capta relaciones no lineales, como la de la edad. Antes de entrenarlo, el código 99 del orden de nacimiento se convirtió en faltante. El ajuste de hiperparámetros (seis combinaciones) no superó la variación entre particiones, por lo que se mantuvo la configuración por defecto.
+Para la interpretación se usó un bosque aleatorio de 300 árboles (AUC 0,745 ± 0,008 en validación cruzada y 0,754 en la prueba final), cuyo desempeño fue equivalente al de Elastic Net, el modelo elegido en la Unidad II (AUC 0,753 ± 0,008 y 0,755). Se eligió porque permite calcular valores SHAP exactos y capta relaciones no lineales, como la de la edad. Antes de entrenarlo, el código 99 del orden de nacimiento se convirtió en faltante. El ajuste de hiperparámetros (seis combinaciones) no superó la variación entre particiones, por lo que se mantuvo la configuración por defecto.
 
 ```{r}
 #| label: tbl-umbral
@@ -674,7 +674,7 @@ tibble(
   tabla()
 ```
 
-**Resultado:** la edad del niño fue la variable que más pesó, seguida de la altitud y la anemia materna. Los niños más pequeños, los que viven a mayor altitud y los hijos de madres con anemia recibieron una mayor probabilidad de anemia; el desagüe por red pública y una mayor edad materna la redujeron. El quintil de riqueza no figuró entre las diez primeras, probablemente porque su información se reparte entre variables correlacionadas (desagüe, altitud, talla). Esto confirma las hipótesis **H1, H2, H4 y H5**.
+**Resultado:** la edad del niño fue la variable que más pesó, seguida de la altitud y la anemia materna. Los niños más pequeños, los que viven a mayor altitud y los hijos de madres con anemia recibieron una mayor probabilidad de anemia; el desagüe por red pública y una mayor edad materna la redujeron. El quintil de riqueza no figuró entre las diez primeras, probablemente porque su información se reparte entre variables correlacionadas (desagüe, altitud, talla). Estas variables coincidieron con las de mayor coeficiente en **Elastic Net**, el modelo elegido: la edad del niño (−0,625), la anemia materna (+0,244) y la altitud (+0,190). Que dos modelos distintos lleguen a las mismas variables indica que el resultado es sólido. Esto confirma las hipótesis **H1, H2, H4 y H5**.
 
 ## Un caso explicado: SHAP, LIME y contrafactual
 
@@ -727,7 +727,7 @@ tibble(
               "4.5.2 (versiones en renv.lock)",
               "3.13.18 · scikit-learn 1.6.1 · shap 0.54.1 · lime 0.2.0.1 (requirements.txt)",
               "S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb",
-              "github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: [completar con Zenodo]",
+              "github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: 10.5281/zenodo.24696129",
               "Microdatos públicos del INEI; el conjunto curado no se publica (Ley N.° 29733)")) |>
   knitr::kable()
 ```

@@ -377,7 +377,7 @@ tibble(
               "4.5.2 (versiones en renv.lock)",
               "3.13.18 · scikit-learn 1.6.1 · shap 0.54.1 · lime 0.2.0.1 (requirements.txt)",
               "S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb",
-              "github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: [completar con Zenodo]",
+              "github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: 10.5281/zenodo.24696129",
               "Microdatos públicos del INEI (ENDES 2024, código 968; ENDES 2025, código 1036); el conjunto curado no se publica (Ley N.° 29733). Este tablero muestra resultados agregados y un caso anonimizado.")) |>
   knitr::kable()
 ```
