@@ -1,0 +1,380 @@
+---
+title: "Predicción de la anemia infantil con aprendizaje automático · ENDES 2024–2025"
+author: "Lourdes Barturen Sánchez · Ivonne Musayón Oblitas · Luis Rueda Milachay"
+format:
+  dashboard:
+    orientation: rows
+    theme: [cosmo, estilo_congreso.scss]
+    scrolling: true
+    embed-resources: true
+    nav-buttons:
+      - icon: github
+        href: https://github.com/yosly89ba-star/Proyecto_grupo1CCI
+        aria-label: Repositorio en GitHub
+lang: es
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+raiz <- ".."
+
+# Solo se muestran resultados agregados y un caso anonimizado; los microdatos no salen en el tablero
+datos <- readRDS(file.path(raiz, "data/processed/anemia_curado.rds"))
+
+azul <- "#1d3557"; celeste <- "#457b9d"; naranja <- "#e9a23b"; rojo <- "#e63946"; verde <- "#2a9d8f"
+tema <- theme_minimal(base_size = 15) +
+  theme(plot.title = element_text(face = "bold", colour = azul),
+        panel.grid.minor = element_blank(), legend.position = "bottom")
+
+prevalencia <- function(data, ...) {
+  data |>
+    group_by(...) |>
+    summarise(n = n(), prevalencia = 100 * weighted.mean(anemia, peso), .groups = "drop")
+}
+coma <- function(x, d = 1) format(round(x, d), nsmall = d, decimal.mark = ",", big.mark = " ")
+prev_total <- 100 * weighted.mean(datos$anemia, datos$peso)
+
+# Imagen incrustada dentro del HTML (no depende de rutas)
+imagen <- function(archivo, alto = "100%") {
+  ruta <- file.path(raiz, "outputs/figures", archivo)
+  htmltools::tags$img(src = knitr::image_uri(ruta),
+                      style = paste0("max-width:100%; max-height:", alto, "; object-fit:contain; display:block; margin:auto;"))
+}
+```
+
+# Resumen
+
+## Row {height=22%}
+
+```{r}
+#| content: valuebox
+#| title: "Niños de 6 a 59 meses analizados"
+list(icon = "people-fill", color = "primary", value = format(nrow(datos), big.mark = " "))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Prevalencia ponderada de anemia"
+list(icon = "droplet-half", color = "danger", value = paste0(coma(prev_total), " %"))
+```
+
+```{r}
+#| content: valuebox
+#| title: "AUC de Elastic Net (prueba final)"
+list(icon = "graph-up-arrow", color = "warning", value = "0,755")
+```
+
+```{r}
+#| content: valuebox
+#| title: "Niños con anemia detectados (umbral 0,27)"
+list(icon = "search-heart", color = "success", value = "81 %")
+```
+
+## Row
+
+::: {.card title="La pregunta"}
+**¿Qué factores individuales, maternos, del hogar y del entorno predicen la anemia en niños peruanos de 6 a 59 meses, y en qué medida el modelo entrenado con la ENDES 2024 mantiene su desempeño al validarse con la ENDES 2025?**
+
+- **Datos:** Encuesta Demográfica y de Salud Familiar (ENDES) 2024 y 2025, INEI.
+- **Población:** 35 974 niños de 6 a 59 meses con hemoglobina medida.
+- **Predictores:** 23 factores del niño, la madre, el hogar y el entorno.
+- **Partición:** 75 % entrenamiento (26 980) y 25 % prueba (8 994), con validación cruzada de 5 pliegues y semilla 2026.
+- **Modelos:** 7 (árbol, Elastic Net, bosque aleatorio, XGBoost, LightGBM, *stacking* y red neuronal).
+:::
+
+::: {.card title="Lo que encontramos"}
+1. **Todos los modelos empataron** (AUC ≈ 0,75): se eligió **Elastic Net**, el más sencillo.
+2. Con el umbral de 0,5 se escapaba **más de la mitad** de los niños con anemia; con **0,27** se detecta al **81 %**.
+3. Lo que más pesa: **la edad del niño**, **la altitud** y **la anemia de la madre**.
+4. El modelo falla más en **niños mayores de zonas bajas**.
+5. Sirve para **priorizar a quién medir**, no para reemplazar el dosaje de hemoglobina.
+:::
+
+# Exploración
+
+## Row
+
+```{r}
+#| title: "H1 · La anemia baja con la edad"
+prevalencia(datos, anio, edad_grupo) |>
+  ggplot(aes(edad_grupo, prevalencia, fill = factor(anio))) +
+  geom_col(position = position_dodge(0.8), width = 0.75) +
+  geom_text(aes(label = coma(prevalencia)), position = position_dodge(0.8), vjust = -0.4, size = 4) +
+  scale_fill_manual(values = c(celeste, azul)) +
+  labs(x = "Edad (meses)", y = "Anemia (%)", fill = "Año") +
+  expand_limits(y = 75) + tema
+```
+
+```{r}
+#| title: "H2 · La anemia se dispara sobre los 2 500 m"
+prevalencia(datos, anio, altitud_cat) |>
+  mutate(altitud_cat = recode(altitud_cat, "<1000" = "< 1 000", "1000-2499" = "1 000–2 499",
+                              "2500-3499" = "2 500–3 499", ">=3500" = "≥ 3 500")) |>
+  ggplot(aes(altitud_cat, prevalencia, fill = factor(anio))) +
+  geom_col(position = position_dodge(0.8), width = 0.75) +
+  geom_text(aes(label = coma(prevalencia)), position = position_dodge(0.8), vjust = -0.4, size = 4) +
+  scale_fill_manual(values = c(celeste, azul)) +
+  labs(x = "Altitud (m s. n. m.)", y = "Anemia (%)", fill = "Año") +
+  expand_limits(y = 70) + tema
+```
+
+## Row
+
+```{r}
+#| title: "H3 · Más pobreza, más anemia"
+prevalencia(datos, quintil, area) |>
+  filter(n >= 30) |>
+  ggplot(aes(quintil, prevalencia, colour = area, group = area)) +
+  geom_line(linewidth = 1.3) + geom_point(size = 3.5) +
+  geom_text(aes(label = coma(prevalencia)), vjust = -1, size = 4, show.legend = FALSE) +
+  scale_colour_manual(values = c(Urbana = celeste, Rural = naranja)) +
+  labs(x = "Quintil de riqueza", y = "Anemia (%)", colour = "Área") +
+  expand_limits(y = c(10, 52)) + tema
+```
+
+```{r}
+#| title: "H4 · Hijo de madre con anemia, más anemia"
+datos |>
+  mutate(anemia_madre = case_when(anemia_madre == 1 ~ "Madre con anemia",
+                                  anemia_madre == 0 ~ "Madre sin anemia",
+                                  TRUE ~ "Sin dato de la madre")) |>
+  prevalencia(anemia_madre) |>
+  ggplot(aes(reorder(anemia_madre, -prevalencia), prevalencia)) +
+  geom_col(fill = c(rojo, azul, "grey60")[1:3], width = 0.65) +
+  geom_text(aes(label = paste0(coma(prevalencia), " %")), vjust = -0.4, size = 4.5) +
+  labs(x = NULL, y = "Anemia del niño (%)") +
+  expand_limits(y = 50) + tema
+```
+
+```{r}
+#| title: "H7 · Distritos más pobres, más anemia"
+datos |>
+  mutate(pobreza_cat = cut(pobreza_distrital, c(0, 10, 20, 40, 100),
+                           labels = c("< 10 %", "10–19 %", "20–39 %", "≥ 40 %"),
+                           include.lowest = TRUE)) |>
+  prevalencia(pobreza_cat) |>
+  ggplot(aes(pobreza_cat, prevalencia)) +
+  geom_col(fill = azul, width = 0.65) +
+  geom_text(aes(label = paste0(coma(prevalencia), " %")), vjust = -0.4, size = 4.5) +
+  labs(x = "Pobreza monetaria del distrito (2018)", y = "Anemia (%)") +
+  expand_limits(y = 50) + tema
+```
+
+# Qué hicimos
+
+## Row {height=45%}
+
+::: {.card title="El camino del análisis, paso a paso"}
+1. **Integrar** siete archivos de la ENDES 2024 y 2025 (niño, madre, hogar y vivienda) y unir la **pobreza distrital** del INEI por distrito.
+2. **Limpiar**: excluir a los menores de 6 meses y a los niños sin hemoglobina medida; convertir los códigos especiales del INEI en faltantes; registrar 9 decisiones.
+3. **Explorar** las 7 hipótesis con prevalencias ponderadas.
+4. **Separar** a los niños en entrenamiento y prueba, y comparar **7 modelos** con la misma validación cruzada.
+5. **Elegir el umbral** que detecta al menos al 80 % de los niños con anemia.
+6. **Interpretar** el modelo con SHAP, LIME y un contrafactual.
+:::
+
+::: {.card title="Datos de partida"}
+- **Base integrada:** 39 588 niños menores de 5 años.
+- **Excluidos:** 2 812 menores de 6 meses y 802 sin hemoglobina medida.
+- **Población de estudio:** **35 974 niños** de 6 a 59 meses (18 358 en 2024 y 17 616 en 2025).
+- **Variables:** 23 predictores, que se convirtieron en **57 columnas** al codificar las categóricas.
+- **No entraron como predictores:** la hemoglobina y la anemia OMS (contienen la respuesta) y el hierro de los últimos 7 días (causalidad inversa).
+:::
+
+## Row
+
+```{r}
+#| title: "Partición de los datos: el examen final se guarda bajo llave"
+tibble(
+  Conjunto = c("Entrenamiento", "   · Validación cruzada: cada ronda entrena con", "   · Validación cruzada: cada ronda valida con",
+               "   · Red neuronal: validación", "Prueba final (se usa una sola vez)", "Total"),
+  `Niños` = c(26980, 21584, 5396, 6745, 8994, 35974),
+  `% del total` = c("75 %", "≈ 60 %", "≈ 15 %", "≈ 19 %", "25 %", "100 %"),
+  `Con anemia` = c("9 472 (35,1 %)", "", "", "", "3 158 (35,1 %)", "12 630 (35,1 %)")) |>
+  knitr::kable(format.args = list(big.mark = " "))
+```
+
+::: {.card title="Cómo se evaluó"}
+- **Validación cruzada de 5 pliegues:** el entrenamiento se divide en 5 partes; el modelo aprende con 4 y se califica con la quinta, 5 veces. Se reporta el **promedio ± la variación**.
+- **Métrica principal: AUC.** Mide qué tan bien ordena el modelo a los niños por riesgo (0,5 = azar; 1 = perfecto).
+- **Empate:** si dos modelos difieren menos que la variación entre rondas, se elige el **más sencillo**.
+- **Sin trampa:** la imputación y la escala se aprendieron solo con el entrenamiento; el umbral se eligió **antes** de abrir la prueba final.
+- **Semilla 2026** en todo el análisis.
+:::
+
+# Modelos
+
+## Row
+
+```{r}
+#| title: "7 modelos con la misma validación cruzada: todos empatan cerca de 0,75"
+modelos <- tibble(
+  Modelo = c("Árbol de decisión", "Elastic Net (elegido)", "Random Forest", "XGBoost",
+             "LightGBM", "Stacking", "Red neuronal densa"),
+  auc_vc = c(0.715, 0.753, 0.744, 0.757, 0.752, 0.758, NA),
+  de_vc  = c(0.007, 0.008, 0.008, 0.007, 0.006, 0.007, NA),
+  auc_prueba = c(0.716, 0.755, 0.753, 0.759, 0.755, 0.760, 0.751))
+
+modelos |>
+  mutate(Modelo = reorder(Modelo, auc_prueba),
+         elegido = Modelo == "Elastic Net (elegido)") |>
+  ggplot(aes(y = Modelo)) +
+  geom_errorbarh(aes(xmin = auc_vc - de_vc, xmax = auc_vc + de_vc), height = 0.25,
+                 colour = celeste, na.rm = TRUE) +
+  geom_point(aes(x = auc_vc, colour = "Validación cruzada (media ± DE)"), size = 4, na.rm = TRUE) +
+  geom_point(aes(x = auc_prueba, colour = "Prueba final"), shape = 18, size = 5.5) +
+  scale_colour_manual(values = c("Validación cruzada (media ± DE)" = azul, "Prueba final" = naranja)) +
+  labs(x = "AUC", y = NULL, colour = NULL) + tema
+```
+
+```{r}
+#| title: "Red neuronal: sin freno memoriza (sobreajuste); con freno, no"
+imagen("red_curvas_error.png")
+```
+
+## Row
+
+```{r}
+#| title: "Tabla de los 7 modelos"
+tibble(
+  Modelo = c("Árbol de decisión", "Elastic Net (elegido)", "Random Forest", "XGBoost",
+             "LightGBM", "Stacking", "Red neuronal densa"),
+  Tipo = c("Individual", "Individual", "Ensamble", "Ensamble", "Ensamble", "Ensamble", "Red neuronal"),
+  `AUC validación cruzada` = c("0,715 ± 0,007", "0,753 ± 0,008", "0,744 ± 0,008", "0,757 ± 0,007",
+                               "0,752 ± 0,006", "0,758 ± 0,007", "No aplica"),
+  `AUC prueba final` = c("0,716", "0,755", "0,753", "0,759", "0,755", "0,760", "0,751"),
+  `Interpretabilidad` = c("Muy alta", "Alta", "Media", "Media", "Media", "Baja", "Baja")) |>
+  knitr::kable()
+```
+
+::: {.card title="La red neuronal"}
+- **Qué es:** capas de «neuronas» que multiplican las variables por pesos y los ajustan poco a poco para equivocarse menos.
+- **Red grande sin freno** (128 y 64 neuronas, 300 épocas): su mejor momento fue la **época 3**; después **memorizó** los datos de entrenamiento y empeoró con niños nuevos (AUC 0,645). Eso es **sobreajuste**.
+- **Red con freno** (*dropout* y parada temprana): se detuvo sola en la **época 57**, sin separación entre las curvas.
+- **Elegida:** la más sencilla, 1 capa de 8 neuronas (AUC 0,751). **No superó** a Elastic Net.
+:::
+
+## Row {height=30%}
+
+::: {.card title="¿Por qué Elastic Net?"}
+El *stacking* sacó el AUC más alto (0,758 ± 0,007), pero superó a Elastic Net (0,753 ± 0,008) **por menos de lo que varía la nota entre rondas**: es un empate. Ante un empate se elige el modelo **más sencillo y fácil de explicar**, cuyos coeficientes se leen directamente. La red neuronal tampoco mejoró (0,751), y sin regularización cayó a 0,645.
+:::
+
+::: {.card title="El problema del umbral 0,5"}
+Con el umbral de siempre (0,5), **todos los modelos dejaron sin detectar a más de la mitad** de los 3 158 niños con anemia de la prueba final. Elastic Net no detectó a 1 717 (sensibilidad de 46 %). Por eso, en la interpretación se bajó el umbral.
+:::
+
+# Umbral
+
+## Row
+
+```{r}
+#| title: "Con el umbral 0,27, el modelo detecta a 8 de cada 10 niños con anemia (prueba final, 8 994 niños)"
+imagen("roc_matriz_prueba_final.png")
+```
+
+## Row {height=40%}
+
+```{r}
+#| title: "Bajar el umbral: menos niños se escapan, más falsas alarmas"
+tibble(
+  Umbral = c("0,5", "0,4", "0,3", "0,27 (elegido)"),
+  Conjunto = c("Validación cruzada", "Validación cruzada", "Validación cruzada", "Prueba final"),
+  Sensibilidad = c("46 %", "62 %", "76 %", "81 %"),
+  `Anemias no detectadas` = c(5078, 3640, 2303, 605),
+  `Falsas alarmas` = c(2422, 4260, 7139, 2711)) |>
+  knitr::kable(format.args = list(big.mark = " "))
+```
+
+::: {.card title="¿Por qué 0,27?"}
+Es el **primer umbral que detecta al menos al 80 %** de los niños con anemia en la validación cruzada, y se eligió **antes** de mirar la prueba final. En la prueba se confirmó: **sensibilidad de 81 %** y **especificidad de 54 %**.
+
+En un tamizaje, una falsa alarma cuesta un dosaje de hemoglobina (rápido y barato); un niño con anemia no detectado puede sufrir daños en su desarrollo. Por eso se aceptan más falsas alarmas.
+:::
+
+# Interpretación
+
+## Row
+
+```{r}
+#| title: "¿En qué se fija el modelo? (SHAP)"
+imagen("shap_resumen.png")
+```
+
+```{r}
+#| title: "Las 10 variables que más pesan"
+tibble(
+  Variable = c("Edad del niño", "Grupo de 36 a 59 meses", "Altitud", "Anemia de la madre",
+               "Grupo de 6 a 11 meses", "Talla para la edad", "Desagüe por red pública",
+               "Edad de la madre", "Altitud ≥ 3 500 m", "Orden de nacimiento"),
+  peso = c(0.073, 0.041, 0.034, 0.029, 0.025, 0.020, 0.015, 0.013, 0.013, 0.012),
+  efecto = c("Baja el riesgo", "Baja el riesgo", "Sube el riesgo", "Sube el riesgo",
+             "Sube el riesgo", "Baja el riesgo", "Baja el riesgo", "Baja el riesgo",
+             "Sube el riesgo", "Sube el riesgo")) |>
+  mutate(Variable = reorder(Variable, peso)) |>
+  ggplot(aes(peso, Variable, fill = efecto)) +
+  geom_col(width = 0.7) +
+  geom_text(aes(label = format(peso, decimal.mark = ",")), hjust = -0.15, size = 4) +
+  scale_fill_manual(values = c("Sube el riesgo" = rojo, "Baja el riesgo" = celeste)) +
+  labs(x = "Peso SHAP medio (cambio en la probabilidad)", y = NULL,
+       fill = "Un valor alto…") +
+  expand_limits(x = 0.085) + tema
+```
+
+## Row
+
+```{r}
+#| title: "Caso 1448: un niño con anemia que el modelo no detectó"
+imagen("shap_caso_1448.png")
+```
+
+::: {.card title="¿Por qué se le escapó?"}
+Niño de **44 meses**, que vive a **98 m s. n. m.** y cuya **madre tiene anemia**. El modelo le dio **26,7 %**, justo debajo del umbral de 27 %.
+
+- Lo que **bajó** su riesgo: su **edad** (−6 puntos) y estar en el grupo de 36 a 59 meses (−4).
+- Lo que lo **subió**: la **anemia de su madre** (+6), pero no alcanzó.
+- **LIME**, una segunda técnica, dijo lo mismo.
+- **Contrafactual:** con la edad de un niño típico con anemia, su riesgo sube a **33,3 %** y el modelo **sí lo detecta**.
+
+**Lección:** el modelo ve la anemia como un problema de bebés y de la sierra. **Si la madre tiene anemia, conviene medir también al niño**, sin importar su edad.
+:::
+
+# Conclusiones
+
+## Row
+
+::: {.card title="Conclusiones"}
+1. Con 23 factores de la ENDES, **la anemia se puede predecir con una discriminación moderada** (AUC ≈ 0,75). Los 7 modelos empataron; se eligió **Elastic Net** por ser el más sencillo.
+2. **El umbral importa más que el modelo:** con 0,5 se escapaba más de la mitad de los niños con anemia; con **0,27** se detecta al **81 %**, a cambio de más falsas alarmas.
+3. **La edad del niño, la altitud y la anemia de la madre** fueron las variables que más pesaron, en el bosque aleatorio (SHAP) y en Elastic Net (coeficientes). Esto confirma las hipótesis H1, H2 y H4.
+4. El modelo **falla más en niños mayores de zonas bajas**: la anemia materna podría usarse como criterio adicional de tamizaje.
+5. **Uso recomendado:** priorizar a qué niños medir la hemoglobina primero. **No reemplaza** el dosaje.
+:::
+
+::: {.card title="Próximo paso"}
+Responder la segunda parte de la pregunta: **entrenar el modelo con la ENDES 2024 y evaluarlo con la ENDES 2025** (validación temporal), revisando su discriminación, su calibración y su desempeño por área y altitud.
+:::
+
+## Row
+
+::: {.card title="Límites"}
+- La ENDES es **transversal**: el modelo muestra **asociaciones, no causas**. La altitud probablemente refleja pobreza, ruralidad y acceso a servicios.
+- Faltan variables clave (dieta, parasitosis, infecciones recientes), lo que explica un AUC moderado.
+- Casi la mitad de los niños sin anemia recibe una falsa alarma con el umbral 0,27.
+- **Pendiente:** la validación temporal (entrenar con 2024 y evaluar con 2025) y el desempeño por área y altitud.
+:::
+
+::: {.card title="Datos, ética y reproducibilidad"}
+- **Fuente:** ENDES 2024 (código 968) y 2025 (código 1036), INEI. Microdatos públicos y anonimizados.
+- **Protección de datos:** son datos de salud de menores (Ley N.° 29733). Este tablero muestra **resultados agregados** y un caso anonimizado (sin identificadores); los microdatos y el conjunto curado no se publican.
+- **Reproducibilidad:** semilla 2026; R 4.5.2 (renv); Python 3.13.18, scikit-learn 1.6.1, shap 0.54.1, lime 0.2.0.1.
+- **Código:** [github.com/yosly89ba-star/Proyecto_grupo1CCI](https://github.com/yosly89ba-star/Proyecto_grupo1CCI) · DOI: *[se completa con Zenodo]*
+:::

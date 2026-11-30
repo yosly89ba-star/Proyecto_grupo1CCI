@@ -1,0 +1,12 @@
+# Librerías de Python usadas en los cuadernos de modelado e interpretación
+# Python 3.13.18 (Google Colab) · semilla 2026
+scikit-learn==1.6.1
+shap==0.54.1
+lime==0.2.0.1
+# Las siguientes también se usaron; sus versiones exactas se completan con la celda de Colab
+numpy
+pandas
+matplotlib
+xgboost
+lightgbm
+tensorflow

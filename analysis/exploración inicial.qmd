@@ -1,6 +1,6 @@
 ---
-title: "Protocolo de preparación de datos: anemia en niños de 6 a 59 meses"
-subtitle: "ENDES 2024–2025 · Producto de la Unidad I"
+title: "Predicción de la anemia en niños peruanos de 6 a 59 meses con aprendizaje automático: validación temporal con la ENDES 2024–2025"
+subtitle: "Preparación de datos, modelado e interpretación · Productos de las Unidades I a III"
 author:
   - Lourdes Barturen Sánchez
   - Ivonne Musayón Oblitas
@@ -12,6 +12,8 @@ format:
     embed-resources: true
     code-fold: true
     code-summary: "Ver código"
+    tbl-cap-location: top
+    theme: cosmo
 execute:
   warning: false
   message: false
@@ -25,7 +27,13 @@ library(dplyr)
 library(tidyr)
 library(ggplot2)
 raiz <- ".."
+
+# Tablas con formato: espacio para miles y coma decimal
+tabla <- function(x, ...) {
+  knitr::kable(x, format.args = list(big.mark = " ", decimal.mark = ","), ...)
+}
 ```
+
 # Contexto y pregunta de investigación
 
 La anemia infantil sigue siendo un problema prioritario de salud pública en el Perú. Según la ENDES, el 43,7 % de los niños de 6 a 35 meses tenía anemia en 2024 y el 43,4 % en 2025 (INEI, 2025, 2026). La anemia no se distribuye de manera homogénea: es mayor en zonas de altura, en el área rural y en los hogares más pobres. Los estudios que predicen la anemia con aprendizaje automático solo han usado validación interna, y en el Perú no se ha evaluado si un modelo entrenado con una edición de la ENDES mantiene su desempeño en la siguiente.
@@ -43,13 +51,14 @@ La anemia infantil sigue siendo un problema prioritario de salud pública en el 
 | H5 | El agua, el desagüe y el combustible de cocina se asocian con la anemia. |
 | H6 | La anemia y sus predictores se distribuyen de forma similar en 2024 y 2025. |
 | H7 | La anemia es más frecuente en los niños de distritos con mayor pobreza monetaria. |
+
+: Hipótesis del estudio {#tbl-hipotesis}
+
 # Fuentes de datos y consideraciones éticas
 
 **Fuente:** Encuesta Demográfica y de Salud Familiar (ENDES) 2024 (código 968) y 2025 (código 1036), Instituto Nacional de Estadística e Informática (INEI). Se integraron siete archivos por año (RECH6, RECH5, REC44, REC43, REC95, RECH0 y RECH23) con los scripts de la carpeta `R/`.
 
 **Linaje de los datos:** microdatos crudos en `data/raw/` → scripts de unión → `datos_2024_2025.csv` → limpieza en este documento → `anemia_curado.rds`.
-
-**Diagnóstico FAIR**
 
 | Principio | Resultado | Evidencia | Acción de mejora |
 |---|---|---|---|
@@ -58,12 +67,17 @@ La anemia infantil sigue siendo un problema prioritario de salud pública en el 
 | I · Interoperable | Parcial | CSV abierto y nomenclatura DHS; valores sin punto decimal, códigos especiales y diccionarios en PDF | Crear un diccionario de datos en CSV |
 | R · Reutilizable | Parcial | Diseño muestral documentado; sin licencia abierta; cambios entre años | Registrar cada decisión en este documento y citar al INEI |
 
+: Diagnóstico FAIR de la ENDES {#tbl-fair}
+
 **Consideraciones éticas:** son datos de salud de menores de edad, protegidos por la Ley N.° 29733. El INEI los publica anonimizados y la medición de hemoglobina cuenta con consentimiento de la madre, el padre o el responsable. No se usan las coordenadas de los conglomerados, se eliminan los identificadores del hogar y de la entrevistada, y los microdatos no se suben al repositorio. Los resultados se presentan de forma agregada.
 
 # Limpieza e integración
 
+La base integrada se lee con todas las columnas como texto, para no perder los ceros iniciales de las claves, y se verifica que no haya niños repetidos.
 
 ```{r}
+#| label: tbl-base
+#| tbl-cap: "Niños menores de cinco años en la base integrada"
 crudo <- read_csv(file.path(raiz, "data/processed/datos_2024_2025.csv"),
                   col_types = cols(.default = col_character()))
 
@@ -78,13 +92,20 @@ anotar <- function(paso, decision, justificacion, alternativa, antes, despues) {
 }
 
 stopifnot("Hay niños repetidos" = !any(duplicated(crudo[c("anio", "HHID", "HC0")])))
-nrow(crudo)
-table(crudo$anio)
+
+crudo |>
+  count(Año = anio, name = "Niños") |>
+  bind_rows(tibble(Año = "Total", Niños = nrow(crudo))) |>
+  tabla()
 ```
+
 ## Población de estudio
 
 Se incluyen los niños de 6 a 59 meses con hemoglobina medida. Los menores de 6 meses se excluyen porque no se les mide la hemoglobina (faltante estructural), y no se imputa la anemia porque es la variable respuesta.
+
 ```{r}
+#| label: tbl-poblacion
+#| tbl-cap: "Selección de la población de estudio"
 llaves <- c("HHID", "CASEID", "UBIGEO")
 df <- crudo |>
   mutate(across(-all_of(llaves), ~ suppressWarnings(as.numeric(.x))))
@@ -104,15 +125,32 @@ anotar("D03", "Solo niños con hemoglobina medida",
        "La anemia es la variable respuesta; no se imputa",
        "Imputar la anemia de ausentes o rechazos", n0, nrow(df))
 
-registro
-table(df$anio)
+registro |>
+  transmute(Paso, `Decisión` = Decision, `Niños antes` = Antes,
+            `Niños después` = Despues, Excluidos = Antes - Despues) |>
+  tabla()
 ```
+
+```{r}
+#| label: tbl-poblacion-anio
+#| tbl-cap: "Población de estudio por año de la encuesta"
+df |>
+  count(Año = as.character(anio), name = "Niños") |>
+  bind_rows(tibble(Año = "Total", Niños = nrow(df))) |>
+  tabla()
+```
+
+**Resultado:** la base integrada reunió a 39 588 niños menores de cinco años (20 290 en 2024 y 19 298 en 2025). Se excluyeron 2 812 menores de 6 meses, a quienes la ENDES no mide la hemoglobina, y 802 niños sin hemoglobina medida. La población de estudio quedó conformada por **35 974 niños de 6 a 59 meses** (18 358 en 2024 y 17 616 en 2025).
+
 ## Valores centinela y faltantes
 
 El INEI usa códigos especiales que no son datos reales: 9996–9998 en los puntajes Z (medidas implausibles), 9998 en el IMC y 8 en las respuestas "no sabe". Se convierten en NA. Además, la hemoglobina, el IMC y los puntajes Z vienen sin punto decimal (132 = 13,2 g/dL), por lo que se reescalan.
 
 Los niños sin datos de la madre no se eliminan: se crea la variable `madre_situacion`, porque ese NA indica que la madre no vive en el hogar o no fue entrevistada. Es información, no ausencia de ella.
+
 ```{r}
+#| label: tbl-madre
+#| tbl-cap: "Situación de la madre respecto a la entrevista, por año"
 n_z <- sum(df$HC70 >= 9996 | df$HC72 >= 9996, na.rm = TRUE)
 
 df <- df |>
@@ -140,14 +178,33 @@ anotar("D06", "Se crea madre_situacion en lugar de eliminar casos",
        "El NA materno indica que la madre no vive en el hogar",
        "Eliminar los niños sin datos de la madre (sesgo)", nrow(df), nrow(df))
 
-n_z
-table(df$madre_situacion, df$anio)
-summary(df$HC56)
+df |>
+  count(`Situación de la madre` = madre_situacion, anio) |>
+  pivot_wider(names_from = anio, values_from = n) |>
+  mutate(Total = `2024` + `2025`) |>
+  arrange(desc(Total)) |>
+  tabla()
 ```
+
+```{r}
+#| label: tbl-hb
+#| tbl-cap: "Hemoglobina ajustada por altitud (g/dL) y puntajes Z implausibles"
+df |>
+  summarise(`Mínimo` = min(HC56, na.rm = TRUE),
+            Mediana  = median(HC56, na.rm = TRUE),
+            Media    = round(mean(HC56, na.rm = TRUE), 1),
+            `Máximo` = max(HC56, na.rm = TRUE),
+            `Niños con puntaje Z implausible` = n_z) |>
+  tabla()
+```
+
 # Ingeniería de características
 
 Se crean variables interpretables a partir de los códigos del INEI: la variable respuesta (anemia), grupos de edad, desnutrición crónica (talla para la edad < −2 DE), condiciones de la vivienda y altitud agrupada. Se eliminan los identificadores del hogar y de la entrevistada para proteger los datos de los menores.
+
 ```{r}
+#| label: tbl-dataset
+#| tbl-cap: "Dimensiones del conjunto de datos curado"
 departamentos <- c("Amazonas", "Áncash", "Apurímac", "Arequipa", "Ayacucho",
                    "Cajamarca", "Callao", "Cusco", "Huancavelica", "Huánuco",
                    "Ica", "Junín", "La Libertad", "Lambayeque", "Lima", "Loreto",
@@ -211,12 +268,19 @@ stopifnot(
   "R5: un id por niño"          = !any(duplicated(datos$id_nino)))
 
 saveRDS(datos, file.path(raiz, "data/processed/anemia_curado.rds"))
-dim(datos)
+
+tibble(`Niños` = nrow(datos), Variables = ncol(datos),
+       `Reglas de validación superadas` = "5 de 5") |>
+  tabla()
 ```
+
 ## Integración de la pobreza distrital
 
 Se incorpora la pobreza monetaria distrital del *Mapa de pobreza monetaria provincial y distrital 2018* del INEI, unida por el código UBIGEO del hogar. Es una fuente institucional agregada que aporta el contexto territorial. La unión es de muchos a uno (varios niños por distrito) y se audita para identificar los distritos sin dato.
+
 ```{r}
+#| label: tbl-pobreza
+#| tbl-cap: "Auditoría de la unión con la pobreza distrital y distribución de la pobreza (%)"
 library(perupobreza2018)
 
 pobreza <- pobreza2018 |>
@@ -231,8 +295,6 @@ datos <- datos |> mutate(UBIGEO = sprintf("%06d", as.integer(UBIGEO)))
 
 # Auditoría: niños cuyo distrito no está en el mapa de pobreza
 sin_pobreza <- anti_join(datos, pobreza, by = "UBIGEO")
-nrow(sin_pobreza)
-unique(sin_pobreza$UBIGEO)
 
 # Unión con cardinalidad declarada
 n0 <- nrow(datos)
@@ -246,18 +308,38 @@ anotar("D09", "Se une la pobreza monetaria distrital 2018 del INEI por UBIGEO",
        n0, nrow(datos))
 
 saveRDS(datos, file.path(raiz, "data/processed/anemia_curado.rds"))
-summary(datos$pobreza_distrital)
+
+tibble(`Niños antes de unir` = n0,
+       `Niños después de unir` = nrow(datos),
+       `Niños sin dato de pobreza` = nrow(sin_pobreza),
+       `Distritos con niños` = n_distinct(datos$UBIGEO),
+       `Pobreza mínima` = round(min(datos$pobreza_distrital, na.rm = TRUE), 2),
+       `Pobreza mediana` = round(median(datos$pobreza_distrital, na.rm = TRUE), 1),
+       `Pobreza máxima` = round(max(datos$pobreza_distrital, na.rm = TRUE), 1)) |>
+  tabla()
 ```
-La auditoría no encontró niños sin dato: los distritos de los 35 974 niños figuran en el mapa de pobreza, y la unión no modificó el número de registros. La pobreza monetaria distrital varía entre 0,05 % y 81 %, con una mediana de 18,7 %. **Limitación:** el mapa de pobreza corresponde a 2018 y la ENDES a 2024–2025, por lo que la variable refleja la pobreza estructural del distrito y no su situación en el año de la encuesta.
+
+**Resultado:** la auditoría no encontró niños sin dato: los distritos de los 35 974 niños figuran en el mapa de pobreza, y la unión no modificó el número de registros. La pobreza monetaria distrital varía entre 0,05 % y 81 %, con una mediana de 18,7 %. **Limitación:** el mapa de pobreza corresponde a 2018 y la ENDES a 2024–2025, por lo que la variable refleja la pobreza estructural del distrito y no su situación en el año de la encuesta.
 
 ## Registro de decisiones
+
 ```{r}
-knitr::kable(registro)
+#| label: tbl-registro
+#| tbl-cap: "Registro de decisiones de limpieza e integración"
+registro |>
+  transmute(Paso, `Decisión` = Decision, `Justificación` = Justificacion,
+            `Alternativa descartada` = Alternativa,
+            `Niños antes` = Antes, `Niños después` = Despues) |>
+  tabla()
 ```
+
 # Análisis exploratorio orientado a hipótesis
 
 Las prevalencias se calculan ponderadas con el factor de expansión del INEI, para que representen a la población peruana.
+
 ```{r}
+#| label: tbl-prevalencia
+#| tbl-cap: "Prevalencia ponderada de anemia por año"
 prevalencia <- function(data, ...) {
   data |>
     group_by(...) |>
@@ -265,12 +347,18 @@ prevalencia <- function(data, ...) {
               prevalencia = 100 * weighted.mean(anemia, peso),
               .groups = "drop")
 }
-prevalencia(datos, anio)
+prevalencia(datos, anio) |>
+  transmute(Año = as.character(anio), `Niños` = n, `Anemia (%)` = round(prevalencia, 1)) |>
+  tabla()
 ```
+
 La prevalencia ponderada de anemia fue de 33,8 % en 2024 y 33,6 % en 2025: prácticamente estable entre años.
 
 ## H1. Edad del niño
+
 ```{r}
+#| label: fig-h1
+#| fig-cap: "Prevalencia ponderada de anemia según edad del niño y año"
 prevalencia(datos, anio, edad_grupo) |>
   ggplot(aes(edad_grupo, prevalencia, fill = factor(anio))) +
   geom_col(position = "dodge") +
@@ -278,12 +366,16 @@ prevalencia(datos, anio, edad_grupo) |>
        x = "Edad (meses)", y = "Prevalencia de anemia (%)", fill = "Año") +
   theme_minimal()
 ```
+
 **Patrón observado:** la prevalencia de anemia disminuye de forma marcada con la edad. Es más alta en los niños de 6 a 11 meses (alrededor de 67 %), baja a cerca de 47 % entre los 12 y 23 meses, a 29 % entre los 24 y 35 meses y a 21 % entre los 36 y 59 meses. Es decir, el riesgo en los menores de un año es tres veces mayor que en los niños de 3 a 4 años. El patrón es prácticamente idéntico en 2024 y 2025.
 
 **Conclusión provisional:** la evidencia **apoya la H1**. La edad es un predictor fuerte de la anemia y debe incluirse en el modelo. El periodo de 6 a 23 meses concentra el mayor riesgo, lo que coincide con la etapa en que las reservas de hierro del nacimiento se agotan y la alimentación complementaria no siempre cubre los requerimientos.
 
 ## H2. Altitud de residencia
+
 ```{r}
+#| label: fig-h2
+#| fig-cap: "Prevalencia ponderada de anemia según altitud de residencia y año"
 prevalencia(datos, anio, altitud_cat) |>
   ggplot(aes(altitud_cat, prevalencia, fill = factor(anio))) +
   geom_col(position = "dodge") +
@@ -293,12 +385,16 @@ prevalencia(datos, anio, altitud_cat) |>
        x = "Altitud (m s. n. m.)", y = "Prevalencia de anemia (%)", fill = "Año") +
   theme_minimal()
 ```
+
 **Patrón observado:** la prevalencia de anemia no aumenta de forma continua con la altitud. Por debajo de 2 500 m se mantiene entre 28 % y 30 %, pero sube a 39 % entre 2 500 y 3 499 m y alcanza 62,5 % (2024) y 58,5 % (2025) a partir de los 3 500 m: más del doble que en la costa. El grupo de mayor altitud es el único en el que la prevalencia cambió entre años (4 puntos menos en 2025).
 
 **Conclusión provisional:** la evidencia **apoya parcialmente la H2**. La relación no es lineal: el riesgo se concentra por encima de los 2 500 m. Como la hemoglobina ya está ajustada por altitud, la brecha puede reflejar otros factores asociados a las zonas altoandinas (pobreza, ruralidad) o un posible sobreajuste de la corrección por altitud, como advierten Gonzales y Suarez Moreno (2024). Para el modelo conviene usar la altitud en categorías o con una relación no lineal, y evaluar el desempeño por separado en este grupo.
 
 ## H3. Quintil de riqueza y área de residencia
+
 ```{r}
+#| label: fig-h3
+#| fig-cap: "Prevalencia ponderada de anemia según quintil de riqueza y área (grupos con 30 niños o más)"
 prevalencia(datos, quintil, area) |>
   filter(n >= 30) |>
   ggplot(aes(quintil, prevalencia, colour = area, group = area)) +
@@ -307,22 +403,30 @@ prevalencia(datos, quintil, area) |>
   geom_text(aes(label = round(prevalencia, 1)), vjust = -0.8, size = 3.5,
             show.legend = FALSE) +
   labs(title = "Prevalencia de anemia según quintil de riqueza y área",
-       subtitle = "Solo grupos con 30 niños o más",
        x = "Quintil de riqueza", y = "Prevalencia de anemia (%)", colour = "Área") +
   theme_minimal()
 ```
+
 ```{r}
+#| label: tbl-h3
+#| tbl-cap: "Prevalencia ponderada de anemia (%) y número de niños según quintil de riqueza y área"
 prevalencia(datos, quintil, area) |>
-  mutate(prevalencia = round(prevalencia, 1)) |>
+  mutate(celda = paste0(format(round(prevalencia, 1), decimal.mark = ","),
+                        " % (n = ", format(n, big.mark = " "), ")")) |>
+  select(Quintil = quintil, area, celda) |>
+  pivot_wider(names_from = area, values_from = celda) |>
   knitr::kable()
 ```
+
 **Patrón observado:** la prevalencia de anemia disminuye de forma sostenida a medida que aumenta el quintil de riqueza. En el área urbana pasa de 43,3 % en el quintil más pobre a 22,1 % en el más rico. En el área rural baja de 44,3 % a 18,6 % en el cuarto quintil. El quintil más rico del área rural tiene solo 2 niños, por lo que su prevalencia (0 %) no es confiable y se excluyó del gráfico. En los quintiles más pobres la anemia es casi igual en ambas áreas (43,3 % y 44,3 %).
 
 **Conclusión provisional:** la evidencia **apoya la H3**. Existe un gradiente socioeconómico claro: los niños del quintil más pobre tienen el doble de anemia que los del más rico. Además, el 77 % de los niños rurales pertenece al quintil más pobre, mientras que casi no hay niños rurales en los quintiles altos. Esto indica que la brecha urbano-rural se explica en gran parte por la pobreza, y que el área y el quintil están fuertemente relacionados, lo que se tendrá en cuenta como posible colinealidad en el modelo.
 
-
 ## H4. Anemia de la madre
+
 ```{r}
+#| label: fig-h4
+#| fig-cap: "Prevalencia ponderada de anemia del niño según anemia de la madre"
 datos |>
   mutate(anemia_madre = case_when(anemia_madre == 1 ~ "Madre con anemia",
                                   anemia_madre == 0 ~ "Madre sin anemia",
@@ -336,12 +440,16 @@ datos |>
        x = NULL, y = "Prevalencia de anemia en el niño (%)") +
   theme_minimal()
 ```
+
 **Patrón observado:** los hijos de madres con anemia tienen una prevalencia de anemia de 43,5 %, frente a 30,9 % en los hijos de madres sin anemia: 12,6 puntos más, es decir, alrededor de 1,4 veces más. Los 1 879 niños sin dato de la madre tienen una prevalencia de 31,7 %, muy similar a la de los hijos de madres sin anemia.
 
 **Conclusión provisional:** la evidencia **apoya la H4**. La anemia materna se asocia con la anemia del niño, probablemente porque comparten la dieta del hogar y las condiciones socioeconómicas, y porque las reservas de hierro del recién nacido dependen del estado de la madre durante el embarazo. La anemia de la madre se incluirá como predictor. Los niños sin dato de la madre se conservan con la categoría `madre_situacion`: su prevalencia no difiere mucho de la del resto, por lo que su exclusión no habría cambiado mucho la estimación, pero sí habría reducido la muestra en 1 879 niños.
 
 ## H5. Condiciones de la vivienda
+
 ```{r}
+#| label: fig-h5
+#| fig-cap: "Prevalencia ponderada de anemia según condiciones de la vivienda"
 datos |>
   select(anemia, peso, agua_red, desague_red, combustible_solido) |>
   pivot_longer(c(agua_red, desague_red, combustible_solido),
@@ -357,20 +465,24 @@ datos |>
   geom_col(position = "dodge") +
   geom_text(aes(label = round(prevalencia, 1)),
             position = position_dodge(0.9), hjust = -0.2, size = 3.5) +
-    coord_flip() +
+  coord_flip() +
   labs(title = "Anemia según condiciones de la vivienda",
        x = NULL, y = "Prevalencia de anemia (%)", fill = "Condición presente") +
   expand_limits(y = 50) +
   theme_minimal()
 ```
+
 **Patrón observado:** los niños de hogares sin desagüe por red pública tienen una prevalencia de 41,3 %, frente a 29,4 % en los que sí lo tienen. Los que cocinan con leña, carbón o bosta tienen 43,0 %, frente a 31,0 %. En cambio, el agua por red pública muestra una diferencia pequeña (33,0 % frente a 35,5 %).
 
 **Conclusión provisional:** la evidencia **apoya parcialmente la H5**. El desagüe y el combustible se asocian claramente con la anemia; el agua casi no marca diferencia, posiblemente porque la conexión a la red no garantiza agua segura. Estas condiciones están ligadas a la pobreza y al área rural, por lo que el modelo multivariado mostrará si mantienen su capacidad predictiva.
 
 ## H6. Estabilidad entre 2024 y 2025
+
 ```{r}
+#| label: tbl-h6
+#| tbl-cap: "Distribución ponderada de la anemia y de sus principales predictores por año (%)"
 datos |>
-  group_by(Año = anio) |>
+  group_by(Año = as.character(anio)) |>
   summarise(
     `Niños`                     = n(),
     `Anemia (%)`                = 100 * weighted.mean(anemia, peso),
@@ -380,14 +492,18 @@ datos |>
     `Desnutrición crónica (%)`  = 100 * weighted.mean(desnutricion_cronica, peso, na.rm = TRUE),
     `Madre con anemia (%)`      = 100 * weighted.mean(anemia_madre, peso, na.rm = TRUE)) |>
   mutate(across(-c(Año, `Niños`), ~ round(.x, 1))) |>
-  knitr::kable()
+  tabla()
 ```
+
 **Patrón observado:** la prevalencia de anemia fue prácticamente igual en ambos años (33,8 % en 2024 y 33,6 % en 2025). La distribución de los principales predictores también fue estable: niños rurales (29,6 % y 30,4 %), que viven a 3 500 m o más (7,5 % y 7,7 %), del quintil más pobre (29,5 % y 30,1 %), con desnutrición crónica (12,4 % y 12,3 %) y con madre anémica (23,4 % y 22,9 %). Ninguna diferencia supera un punto porcentual. La única variación relevante observada en el EDA es la menor prevalencia de anemia en las zonas a 3 500 m o más en 2025 (62,5 % frente a 58,5 %).
 
 **Conclusión provisional:** la evidencia **apoya la H6**. La población y la distribución de los predictores son estables entre años, por lo que la validación del modelo entrenado con 2024 en los datos de 2025 medirá principalmente su estabilidad temporal y no un cambio en la población. Sin embargo, la caída de la anemia en las zonas de mayor altitud podría afectar la calibración del modelo en ese grupo, por lo que su desempeño se evaluará por separado.
 
 ## H7. Pobreza del distrito
+
 ```{r}
+#| label: fig-h7
+#| fig-cap: "Prevalencia ponderada de anemia según la pobreza monetaria del distrito"
 datos |>
   mutate(pobreza_cat = cut(pobreza_distrital, c(0, 10, 20, 40, 100),
                            labels = c("< 10 %", "10–19 %", "20–39 %", "≥ 40 %"),
@@ -402,6 +518,7 @@ datos |>
        y = "Prevalencia de anemia (%)") +
   theme_minimal()
 ```
+
 **Patrón observado:** en los distritos con menos de 20 % de pobreza monetaria la prevalencia de anemia es similar (29,0 % y 28,9 %), pero aumenta a 36,7 % en los distritos con 20 % a 39 % de pobreza y a 43,4 % en los que tienen 40 % o más. Los niños de los distritos más pobres tienen alrededor de 1,5 veces más anemia que los de los distritos menos pobres. Todos los grupos tienen más de 6 000 niños, por lo que las estimaciones son estables.
 
 **Conclusión provisional:** la evidencia **apoya la H7**. La pobreza del distrito se asocia con la anemia infantil, con un efecto que aparece a partir del 20 % de pobreza. Esta variable aporta contexto territorial que no capta el quintil de riqueza del hogar, aunque ambas están relacionadas; en el modelo se evaluará si mantiene su capacidad predictiva junto con el quintil, el área y la altitud. Debe considerarse que el mapa de pobreza es de 2018.
@@ -418,14 +535,219 @@ datos |>
 - **Diseño muestral:** se conservan `peso`, `conglomerado` y `estrato` para las estimaciones ponderadas y la validación cruzada por conglomerado.
 - **Validación temporal:** las dos ediciones son comparables (H6), pero el desempeño del modelo se reportará por separado según área y altitud.
 
+# Modelado predictivo (Unidad II)
+
+Los modelos se entrenaron en Python (Google Colab) con el archivo `anemia_modelo.csv`, exportado desde `anemia_curado.rds` sin identificadores ni variables del diseño muestral. Se usaron 23 predictores (57 columnas tras codificar las categóricas). Se excluyeron `hb_ajustada` y `anemia_oms` (fuga de información) y `hierro_7d` (causalidad inversa). Los datos se dividieron en 75 % para entrenamiento (26 980 niños) y 25 % como prueba final (8 994 niños), estratificando por la anemia, con la semilla 2026.
+
+Se compararon **siete modelos**: **dos modelos individuales**, un árbol de decisión (profundidad 4) y una regresión logística con penalización Elastic Net (razón L1 de 0,5); **cuatro modelos de ensamble**, un bosque aleatorio (300 árboles), XGBoost y LightGBM (300 árboles, tasa de aprendizaje 0,05) y un ensamble por apilamiento (*stacking*) de Elastic Net, XGBoost y LightGBM; y **una red neuronal densa**. Los seis primeros se evaluaron con validación cruzada estratificada de cinco particiones. La métrica principal fue el AUC; dos modelos se consideraron empatados cuando su diferencia era menor que la variación entre particiones.
+
+```{r}
+#| label: tbl-modelos
+#| tbl-cap: "Desempeño de los siete modelos para predecir la anemia"
+modelos <- tibble(
+  Modelo = c("Árbol de decisión", "Elastic Net (elegido)", "Random Forest", "XGBoost",
+             "LightGBM", "Stacking", "Red neuronal densa"),
+  Tipo = c("Individual", "Individual", "Ensamble", "Ensamble", "Ensamble", "Ensamble",
+           "Red neuronal"),
+  auc_vc = c(0.715, 0.753, 0.744, 0.757, 0.752, 0.758, NA),
+  de_vc  = c(0.007, 0.008, 0.008, 0.007, 0.006, 0.007, NA),
+  auc_prueba = c(0.716, 0.755, 0.753, 0.759, 0.755, 0.760, 0.751),
+  Interpretabilidad = c("Muy alta", "Alta", "Media", "Media", "Media", "Baja", "Baja"))
+
+modelos |>
+  transmute(Modelo, Tipo,
+            `AUC validación cruzada (media ± DE)` = if_else(is.na(auc_vc), "No aplica",
+              paste0(format(auc_vc, decimal.mark = ","), " ± ", format(de_vc, decimal.mark = ","))),
+            `AUC prueba final` = format(auc_prueba, decimal.mark = ","),
+            Interpretabilidad) |>
+  knitr::kable()
+```
+
+```{r}
+#| label: fig-modelos
+#| fig-cap: "AUC de los modelos en la validación cruzada (punto y barra = media ± DE) y en la prueba final (rombo)"
+modelos |>
+  mutate(Modelo = reorder(Modelo, auc_prueba)) |>
+  ggplot(aes(y = Modelo)) +
+  geom_errorbarh(aes(xmin = auc_vc - de_vc, xmax = auc_vc + de_vc),
+                 height = 0.2, colour = "#2a6f97", na.rm = TRUE) +
+  geom_point(aes(x = auc_vc, colour = "Validación cruzada"), size = 3, na.rm = TRUE) +
+  geom_point(aes(x = auc_prueba, colour = "Prueba final"), shape = 18, size = 4) +
+  scale_colour_manual(values = c("Validación cruzada" = "#2a6f97", "Prueba final" = "#e07a5f")) +
+  labs(title = "Comparación de modelos para predecir la anemia",
+       x = "AUC", y = NULL, colour = NULL) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+**Resultado:** el árbol individual fue claramente el peor modelo (AUC 0,715). Los demás alcanzaron un desempeño moderado y muy similar, entre 0,744 y 0,760. El *stacking* obtuvo el AUC más alto (0,758 ± 0,007), pero superó a Elastic Net (0,753 ± 0,008) por solo 0,005, menos que la variación entre particiones. Por parsimonia e interpretabilidad se eligió **Elastic Net**.
+
+## Red neuronal densa
+
+Del entrenamiento se separó un 25 % como conjunto de validación (6 745 niños) para elegir la configuración. Se comparó una red grande sin regularización (dos capas de 128 y 64 neuronas, 300 épocas) con una red regularizada mediante *dropout* y parada temprana (paciencia de 20 épocas), y se probaron cuatro configuraciones (optimizador Adam, lote de 256).
+
+```{r}
+#| label: fig-red
+#| fig-cap: "Curvas de error de la red neuronal. Izquierda: sin regularización (128 y 64 neuronas); derecha: con dropout y parada temprana."
+#| out-width: "90%"
+knitr::include_graphics(file.path(raiz, "outputs/figures/red_curvas_error.png"))
+```
+
+**Resultado:** la red sin regularización alcanzó su menor error de validación en la época 3; después, el error de validación subió sin parar mientras el de entrenamiento se acercaba a cero: **sobreajuste** (memorizó los datos). La red con *dropout* y parada temprana se detuvo en la época 57, sin separación entre ambas curvas. Las cuatro configuraciones obtuvieron un AUC en validación entre 0,742 y 0,744, y se eligió la más sencilla: una capa de 8 neuronas, *dropout* de 0,2 y tasa de aprendizaje de 0,01.
+
+```{r}
+#| label: tbl-errores
+#| tbl-cap: "Prueba final (8 994 niños: 3 158 con anemia y 5 836 sin anemia) con umbral de 0,5"
+tibble(
+  Modelo = c("Elastic Net", "Random Forest", "Red sin regularización",
+             "Red con regularización", "Red elegida"),
+  `AUC prueba final` = c("0,755", "0,753", "0,645", "0,752", "0,751"),
+  `Anemias no detectadas` = c(1717, 1722, 1769, 1765, 1887),
+  `Falsas alarmas` = c(728, 782, 1421, 714, 616)) |>
+  tabla()
+```
+
+**Resultado:** la red neuronal no superó a Elastic Net (0,751 frente a 0,755), y la red sin regularización cayó a 0,645 y duplicó las falsas alarmas. Con el umbral de 0,5, todos los modelos dejaron sin detectar a más de la mitad de los 3 158 niños con anemia (Elastic Net: 1 717 no detectados, sensibilidad de 46 %). Por eso, en la Unidad III se bajó el umbral. Código: `notebooks/S3S4_parte2.ipynb` y `notebooks/S56_red_con_mis_datos.ipynb`.
+
+# Interpretación del modelo (Unidad III)
+
+## Modelo interpretado y umbral
+
+Para la interpretación se usó un bosque aleatorio de 300 árboles con desempeño equivalente (AUC 0,745 ± 0,008 en validación cruzada y 0,754 en la prueba final), porque permite calcular valores SHAP exactos y capta relaciones no lineales, como la de la edad. Antes de entrenarlo, el código 99 del orden de nacimiento se convirtió en faltante. El ajuste de hiperparámetros (seis combinaciones) no superó la variación entre particiones, por lo que se mantuvo la configuración por defecto.
+
+```{r}
+#| label: tbl-umbral
+#| tbl-cap: "Efecto del umbral: umbrales probados en la validación cruzada y umbral elegido en la prueba final"
+tibble(
+  Umbral = c("0,5", "0,4", "0,3", "0,27 (elegido)"),
+  Conjunto = c("Validación cruzada (26 980 niños)", "Validación cruzada (26 980 niños)",
+               "Validación cruzada (26 980 niños)", "Prueba final (8 994 niños)"),
+  Sensibilidad = c("46 %", "62 %", "76 %", "81 %"),
+  `Anemias no detectadas` = c(5078, 3640, 2303, 605),
+  `Falsas alarmas` = c(2422, 4260, 7139, 2711)) |>
+  tabla()
+```
+
+**Resultado:** al bajar el umbral se escapan menos niños con anemia, pero suben las falsas alarmas. Se eligió **0,27**, el primer umbral que alcanzó una sensibilidad del 80 % en la validación cruzada, sin usar la prueba final. En la prueba final, el modelo detectó a **2 553 de los 3 158 niños con anemia (sensibilidad 81 %)** y dio **2 711 falsas alarmas entre 5 836 niños sin anemia (especificidad 54 %)**.
+
+```{r}
+#| label: tbl-prueba-final
+#| tbl-cap: "Desempeño del bosque aleatorio en la prueba final con el umbral de 0,27"
+tibble(
+  Medida = c("AUC", "Sensibilidad", "Especificidad",
+             "Niños con anemia detectados", "Niños con anemia no detectados", "Falsas alarmas"),
+  Valor = c("0,754", "81 %", "54 %", "2 553 de 3 158", "605", "2 711 de 5 836")) |>
+  tabla()
+```
+
+```{r}
+#| label: fig-roc-matriz
+#| fig-cap: "Curva ROC y matriz de confusión del bosque aleatorio en la prueba final (8 994 niños) con el umbral elegido de 0,27"
+#| out-width: "100%"
+knitr::include_graphics(file.path(raiz, "outputs/figures/roc_matriz_prueba_final.png"))
+```
+
+**Cómo leerla:** la curva ROC (izquierda) se aleja de la diagonal, que representa adivinar al azar: el modelo ordena el riesgo mejor que el azar (AUC 0,754). El punto amarillo es el umbral de 0,27. En la matriz (derecha), azul son aciertos y amarillo, errores: de los 3 158 niños con anemia, el modelo detectó a 2 553 y se le escaparon 605; de los 5 836 niños sin anemia, descartó bien a 3 125 y dio falsa alarma a 2 711. Para un tamizaje se aceptan más falsas alarmas a cambio de que se escapen menos niños con anemia.
+
+## Variables que más pesan (SHAP)
+
+```{r}
+#| label: fig-shap
+#| fig-cap: "Resumen SHAP en 500 niños de la prueba final. Rojo = valor alto, azul = valor bajo; a la derecha del cero sube la probabilidad de anemia."
+#| out-width: "85%"
+knitr::include_graphics(file.path(raiz, "outputs/figures/shap_resumen.png"))
+```
+
+```{r}
+#| label: tbl-shap
+#| tbl-cap: "Las diez variables con mayor peso SHAP medio"
+tibble(
+  Variable = c("Edad del niño (meses)", "Grupo de 36 a 59 meses", "Altitud (m s. n. m.)",
+               "Anemia de la madre", "Grupo de 6 a 11 meses", "Talla para la edad (Z)",
+               "Desagüe por red pública", "Edad de la madre", "Altitud ≥ 3 500 m",
+               "Orden de nacimiento"),
+  `Un valor alto empuja hacia` = c("Sin anemia", "Sin anemia", "Con anemia", "Con anemia",
+                                   "Con anemia", "Sin anemia", "Sin anemia", "Sin anemia",
+                                   "Con anemia", "Con anemia"),
+  `Peso SHAP medio` = c(0.073, 0.041, 0.034, 0.029, 0.025,
+                        0.020, 0.015, 0.013, 0.013, 0.012)) |>
+  tabla()
+```
+
+**Resultado:** la edad del niño fue la variable que más pesó, seguida de la altitud y la anemia materna. Los niños más pequeños, los que viven a mayor altitud y los hijos de madres con anemia recibieron una mayor probabilidad de anemia; el desagüe por red pública y una mayor edad materna la redujeron. El quintil de riqueza no figuró entre las diez primeras, probablemente porque su información se reparte entre variables correlacionadas (desagüe, altitud, talla). Esto confirma las hipótesis **H1, H2, H4 y H5**.
+
+## Un caso explicado: SHAP, LIME y contrafactual
+
+```{r}
+#| label: fig-caso
+#| fig-cap: "Cascada SHAP del caso 1448: parte del promedio (0,351) y cada barra suma (rojo) o resta (azul) hasta la probabilidad del niño (0,267)."
+#| out-width: "85%"
+knitr::include_graphics(file.path(raiz, "outputs/figures/shap_caso_1448.png"))
+```
+
+**Resultado:** el caso 1448 es un niño de 44 meses **con anemia**, residente a 98 m s. n. m. y con madre anémica. El modelo le asignó 26,7 %, por debajo del umbral, por lo que no fue detectado. Su edad (−0,06) y su pertenencia al grupo de 36 a 59 meses (−0,04) redujeron la probabilidad; la anemia materna la elevó (+0,06), pero no lo suficiente.
+
+```{r}
+#| label: tbl-lime
+#| tbl-cap: "Explicación del caso 1448 con LIME (segunda opinión)"
+tibble(
+  `Regla de LIME` = c("No tiene 6 a 11 meses", "Tiene entre 33 y 46 meses",
+                      "Madre con anemia", "No vive a 3 500 m o más", "Tiene 36 a 59 meses"),
+  `Efecto en el riesgo de anemia` = c("Baja", "Baja", "Sube", "Baja", "Baja")) |>
+  tabla()
+```
+
+```{r}
+#| label: tbl-contrafactual
+#| tbl-cap: "Contrafactual del caso 1448: variables reemplazadas por las de un niño típico con anemia"
+tibble(
+  `Variables reemplazadas` = c("Ninguna (caso original)", "Edad en meses",
+                               "+ grupo de 36 a 59 meses", "+ altitud", "+ anemia materna"),
+  Probabilidad = c("26,7 %", "33,3 %", "34,0 %", "36,7 %", "32,7 %"),
+  `¿Supera 0,27?` = c("No", "Sí", "Sí", "Sí", "Sí")) |>
+  tabla()
+```
+
+**Resultado:** LIME coincidió con SHAP en la dirección de las variables, y bastó con cambiar la edad para que el modelo lo detectara. El modelo aprendió la anemia sobre todo como un problema de niños pequeños y de zonas altas, por lo que puede fallar más en niños mayores de la costa. Al reemplazar la anemia materna, la probabilidad baja porque el niño típico con anemia tiene una madre sin anemia.
+
+## Hallazgos y límites
+
+- El modelo discrimina de forma moderada (AUC ≈ 0,75); sirve para **priorizar a quién medir**, no para reemplazar el dosaje de hemoglobina.
+- SHAP muestra en qué se apoya el modelo, **no causas**: la altitud probablemente refleja pobreza, ruralidad y acceso a servicios.
+- Falta evaluar el desempeño por área y altitud, y la **validación temporal** (entrenar con 2024 y evaluar con 2025).
+
+# Reproducibilidad
+
+```{r}
+#| label: tbl-reproducibilidad
+#| tbl-cap: "Versiones y recursos para reproducir el análisis"
+tibble(
+  Elemento = c("Semilla", "R", "Python", "Cuadernos", "Repositorio", "Datos"),
+  Detalle = c("2026",
+              "4.5.2 (versiones en renv.lock)",
+              "3.13.18 · scikit-learn 1.6.1 · shap 0.54.1 · lime 0.2.0.1 (requirements.txt)",
+              "S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb",
+              "github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: [completar con Zenodo]",
+              "Microdatos públicos del INEI; el conjunto curado no se publica (Ley N.° 29733)")) |>
+  knitr::kable()
+```
+
 # Declaración de uso de IA generativa
 
-Se utilizó Claude (Anthropic) como apoyo para estructurar el código de limpieza y del análisis exploratorio en R . Todas las cifras se verificaron ejecutando el código sobre los microdatos de la ENDES, y las decisiones metodológicas fueron revisadas por el equipo.
+Se utilizó Claude (Anthropic) como apoyo para estructurar el código de limpieza y del análisis exploratorio en R, y para adaptar el código de modelado e interpretación en Python y redactar la interpretación de los resultados. Todas las cifras se verificaron ejecutando el código sobre los microdatos de la ENDES, y las decisiones metodológicas fueron revisadas por el equipo.
 
 # Referencias
+
+Breiman, L. (2001). Random forests. *Machine Learning, 45*(1), 5–32. https://doi.org/10.1023/A:1010933404324
 
 Gonzales, G. F., & Suarez Moreno, V. J. (2024). Hemoglobin levels for determining anemia: New World Health Organization guidelines and adaptation of the national standard. *Revista Peruana de Medicina Experimental y Salud Pública, 41*(2), 102–104. https://doi.org/10.17843/rpmesp.2024.412.13894
 
 Instituto Nacional de Estadística e Informática. (2025). *Encuesta Demográfica y de Salud Familiar – ENDES 2024* [Conjunto de datos]. https://proyectos.inei.gob.pe/microdatos/
 
-Instituto Nacional de Estadística e Informática. (2026). *Encuesta Demográfica y de Salud Familiar – ENDES 2025* [Conjunto de datos]. https://proyectos.inei.gob.pe/microdatos/ 
+Instituto Nacional de Estadística e Informática. (2026). *Encuesta Demográfica y de Salud Familiar – ENDES 2025* [Conjunto de datos]. https://proyectos.inei.gob.pe/microdatos/
+
+Lundberg, S. M., & Lee, S.-I. (2017). A unified approach to interpreting model predictions. En *Advances in Neural Information Processing Systems 30* (pp. 4765–4774).
+
+Ribeiro, M. T., Singh, S., & Guestrin, C. (2016). "Why should I trust you?": Explaining the predictions of any classifier. En *Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining* (pp. 1135–1144). https://doi.org/10.1145/2939672.2939778
+
+Wachter, S., Mittelstadt, B., & Russell, C. (2018). Counterfactual explanations without opening the black box: Automated decisions and the GDPR. *Harvard Journal of Law & Technology, 31*(2), 841–887.
