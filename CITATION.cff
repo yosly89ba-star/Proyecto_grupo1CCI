@@ -11,14 +11,17 @@ authors:
   - family-names: "Rueda Milachay"
     given-names: "Luis"
     affiliation: "Escuela de Posgrado, Universidad Peruana Unión"
-version: 1.0.0
-date-released: 2026-12-01
+version: 2.0.0
+date-released: 2026-12-07
+doi: 10.5281/zenodo.24947944
 repository-code: "https://github.com/yosly89ba-star/Proyecto_grupo1CCI"
 license: MIT
 keywords:
   - anemia
   - aprendizaje automático
   - SHAP
+  - equidad
+  - validación temporal
   - ENDES
   - Perú
 abstract: "Código, diccionario de datos e informes reproducibles para predecir la anemia en niños peruanos de 6 a 59 meses con la ENDES 2024–2025. Los microdatos no se incluyen: son públicos en el portal del INEI y el conjunto curado no se redistribuye por tratarse de datos de salud de menores (Ley N.° 29733)."

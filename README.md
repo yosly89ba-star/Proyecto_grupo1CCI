@@ -1,6 +1,6 @@
 # Predicción de la anemia en niños peruanos de 6 a 59 meses con aprendizaje automático: validación temporal con la ENDES 2024–2025
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24696129.svg)](https://doi.org/10.5281/zenodo.24696129)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24947944.svg)](https://doi.org/10.5281/zenodo.24947944)
 
 **¿Qué factores individuales, maternos, del hogar y del entorno predicen la anemia en niños peruanos de 6 a 59 meses, y en qué medida el modelo entrenado con la ENDES 2024 mantiene su desempeño al validarse con la ENDES 2025?**
 
@@ -13,9 +13,10 @@
 |---|---|
 | Tablero de resultados | https://yosly89ba-star.github.io/Proyecto_grupo1CCI/analysis/dashboard.html |
 | Informe reproducible (Quarto) | https://yosly89ba-star.github.io/Proyecto_grupo1CCI/analysis/exploraci%C3%B3n%20inicial.html |
-| Versión archivada en Zenodo | https://doi.org/10.5281/zenodo.24696129 |
+| Versión archivada en Zenodo (v2.0.0, artículo final) | https://doi.org/10.5281/zenodo.24947944 |
+| Todas las versiones en Zenodo | https://doi.org/10.5281/zenodo.24696128 |
 
-**Hallazgos principales:** los siete modelos comparados tuvieron una discriminación moderada y similar (AUC ≈ 0,75); se eligió Elastic Net por parsimonia (AUC 0,755 en la prueba final). Con un umbral de 0,27, el modelo detectó al 81 % de los niños con anemia (especificidad 54 %). La edad del niño, la altitud de residencia y la anemia materna fueron las variables más influyentes.
+**Hallazgos principales:** los siete modelos comparados tuvieron una discriminación moderada y similar (AUC ≈ 0,75); se eligió Elastic Net por parsimonia (AUC 0,755 en la prueba final; IC 95 %: 0,744 a 0,766). Con un umbral de 0,26, detectó al 80 % de los niños con anemia (especificidad 55 %). Entrenado con la ENDES 2024, mantuvo su desempeño en la ENDES 2025 (AUC 0,752). La edad del niño, la altitud de residencia y la anemia materna fueron las variables más influyentes. La auditoría de equidad mostró menor detección en niños de hogares menos pobres, urbanos, de baja altitud y de 24 a 59 meses.
 
 ## Datos
 
@@ -132,14 +133,14 @@ Abrir `analysis/dashboard.qmd` y presionar **Render** (requiere las figuras de `
 - [x] Interpretación: umbral, SHAP, LIME y contrafactual
 - [x] Comunicación: informe Quarto y tablero de resultados
 - [x] Archivo en Zenodo con DOI
-- [ ] Validación temporal: entrenamiento con 2024 y validación con 2025
+- [x] Validación temporal: entrenamiento con 2024 y validación con 2025 (AUC 0,752; `notebooks/S910_auditoria_equidad.ipynb`)
 - [x] Desempeño por área y altitud (equidad): auditoría por quintil, área, altitud, edad y sexo (`notebooks/S910_auditoria_equidad.ipynb`)
 
-**Versiones:** `v1.0-unidad1` (cierre de la Unidad I) · `v1.0.0` (modelado e interpretación, archivada en Zenodo).
+**Versiones:** `v1.0-unidad1` (cierre de la Unidad I) · `v1.0.0` (modelado e interpretación, archivada en Zenodo) · `v2.0.0` (artículo final: modelo Elastic Net, auditoría de equidad y validación temporal; DOI 10.5281/zenodo.24947944).
 
 ## Cómo citar
 
-Barturen Sánchez, L. Y., Musayón Oblitas, I., & Rueda Milachay, L. (2026). *Predicción de la anemia en niños peruanos de 6 a 59 meses con aprendizaje automático: validación temporal con la ENDES 2024–2025* (v1.0.0) [Software]. Zenodo. https://doi.org/10.5281/zenodo.24696129
+Barturen Sánchez, L. Y., Musayón Oblitas, I., & Rueda Milachay, L. (2026). *Predicción de la anemia en niños peruanos de 6 a 59 meses con aprendizaje automático: validación temporal con la ENDES 2024–2025* (v2.0.0) [Software]. Zenodo. https://doi.org/10.5281/zenodo.24947944
 
 ## Cita de los datos
 
