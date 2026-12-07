@@ -2242,7 +2242,8 @@ vertical-align: -.125em;
   <li><a href="#modelo-interpretado-y-umbral" id="toc-modelo-interpretado-y-umbral" class="nav-link" data-scroll-target="#modelo-interpretado-y-umbral"><span class="header-section-number">8.1</span> Modelo interpretado y umbral</a></li>
   <li><a href="#variables-que-más-pesan-shap" id="toc-variables-que-más-pesan-shap" class="nav-link" data-scroll-target="#variables-que-más-pesan-shap"><span class="header-section-number">8.2</span> Variables que más pesan (SHAP)</a></li>
   <li><a href="#un-caso-explicado-shap-lime-y-contrafactual" id="toc-un-caso-explicado-shap-lime-y-contrafactual" class="nav-link" data-scroll-target="#un-caso-explicado-shap-lime-y-contrafactual"><span class="header-section-number">8.3</span> Un caso explicado: SHAP, LIME y contrafactual</a></li>
-  <li><a href="#hallazgos-y-límites" id="toc-hallazgos-y-límites" class="nav-link" data-scroll-target="#hallazgos-y-límites"><span class="header-section-number">8.4</span> Hallazgos y límites</a></li>
+  <li><a href="#auditoría-de-equidad" id="toc-auditoría-de-equidad" class="nav-link" data-scroll-target="#auditoría-de-equidad"><span class="header-section-number">8.4</span> Auditoría de equidad</a></li>
+  <li><a href="#hallazgos-y-límites" id="toc-hallazgos-y-límites" class="nav-link" data-scroll-target="#hallazgos-y-límites"><span class="header-section-number">8.5</span> Hallazgos y límites</a></li>
   </ul></li>
   <li><a href="#reproducibilidad" id="toc-reproducibilidad" class="nav-link" data-scroll-target="#reproducibilidad"><span class="header-section-number">9</span> Reproducibilidad</a></li>
   <li><a href="#declaración-de-uso-de-ia-generativa" id="toc-declaración-de-uso-de-ia-generativa" class="nav-link" data-scroll-target="#declaración-de-uso-de-ia-generativa"><span class="header-section-number">10</span> Declaración de uso de IA generativa</a></li>
@@ -4072,12 +4073,225 @@ Tabla 20: Contrafactual del caso 1448: variables reemplazadas por las de un ni�
 </div>
 <p><strong>Resultado:</strong> LIME coincidió con SHAP en la dirección de las variables, y bastó con cambiar la edad para que el modelo lo detectara. El modelo aprendió la anemia sobre todo como un problema de niños pequeños y de zonas altas, por lo que puede fallar más en niños mayores de la costa. Al reemplazar la anemia materna, la probabilidad baja porque el niño típico con anemia tiene una madre sin anemia.</p>
 </section>
-<section id="hallazgos-y-límites" class="level2" data-number="8.4">
-<h2 data-number="8.4" class="anchored" data-anchor-id="hallazgos-y-límites"><span class="header-section-number">8.4</span> Hallazgos y límites</h2>
+<section id="auditoría-de-equidad" class="level2" data-number="8.4">
+<h2 data-number="8.4" class="anchored" data-anchor-id="auditoría-de-equidad"><span class="header-section-number">8.4</span> Auditoría de equidad</h2>
+<p>Se evaluó si el bosque aleatorio detecta por igual a los niños con anemia de distintos grupos. Para ello se calculó, en la prueba final y con el umbral de 0,27, la <strong>sensibilidad</strong> (igualdad de oportunidades) y la proporción de <strong>falsas alarmas</strong> (igualdad de errores) por quintil de riqueza, área, altitud, edad y sexo. Luego se comprobó si bastaba con retirar el quintil del modelo y se probó una corrección con un umbral por quintil, elegido en la validación cruzada (cuaderno <code>S910_auditoria_equidad.ipynb</code>).</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Ver código</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb31"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">Atributo =</span> <span class="fu">rep</span>(<span class="fu">c</span>(<span class="st">&quot;Quintil&quot;</span>, <span class="st">&quot;Área&quot;</span>, <span class="st">&quot;Altitud&quot;</span>, <span class="st">&quot;Edad&quot;</span>, <span class="st">&quot;Sexo&quot;</span>), <span class="at">each =</span> <span class="dv">2</span>),</span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">Grupo =</span> <span class="fu">c</span>(<span class="st">&quot;Q1-Q2 (más pobres)&quot;</span>, <span class="st">&quot;Q3-Q5&quot;</span>, <span class="st">&quot;Rural&quot;</span>, <span class="st">&quot;Urbana&quot;</span>, <span class="st">&quot;2 500 m o más&quot;</span>, <span class="st">&quot;Menos de 2 500 m&quot;</span>,</span>
+<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>            <span class="st">&quot;6-23 meses&quot;</span>, <span class="st">&quot;24-59 meses&quot;</span>, <span class="st">&quot;Hombre&quot;</span>, <span class="st">&quot;Mujer&quot;</span>),</span>
+<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Niños</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="dv">5196</span>, <span class="dv">3798</span>, <span class="dv">2729</span>, <span class="dv">6265</span>, <span class="dv">2513</span>, <span class="dv">6481</span>, <span class="dv">2890</span>, <span class="dv">6104</span>, <span class="dv">4601</span>, <span class="dv">4393</span>),</span>
+<span id="cb31-6"><a href="#cb31-6" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">% con anemia</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="fl">41.1</span>, <span class="fl">26.9</span>, <span class="fl">44.0</span>, <span class="fl">31.3</span>, <span class="fl">46.0</span>, <span class="fl">30.9</span>, <span class="fl">55.1</span>, <span class="fl">25.7</span>, <span class="fl">36.4</span>, <span class="fl">33.7</span>),</span>
+<span id="cb31-7"><a href="#cb31-7" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Sensibilidad %</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="fl">86.4</span>, <span class="fl">69.3</span>, <span class="fl">90.1</span>, <span class="fl">75.2</span>, <span class="fl">91.5</span>, <span class="fl">74.7</span>, <span class="fl">97.8</span>, <span class="fl">63.6</span>, <span class="fl">81.8</span>, <span class="fl">79.7</span>),</span>
+<span id="cb31-8"><a href="#cb31-8" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Falsas alarmas %</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="fl">57.2</span>, <span class="fl">34.7</span>, <span class="fl">64.9</span>, <span class="fl">39.9</span>, <span class="fl">70.2</span>, <span class="fl">39.2</span>, <span class="fl">90.4</span>, <span class="fl">33.9</span>, <span class="fl">47.2</span>, <span class="fl">45.7</span>),</span>
+<span id="cb31-9"><a href="#cb31-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">AUC =</span> <span class="fu">c</span>(<span class="fl">0.748</span>, <span class="fl">0.733</span>, <span class="fl">0.738</span>, <span class="fl">0.749</span>, <span class="fl">0.737</span>, <span class="fl">0.745</span>, <span class="fl">0.706</span>, <span class="fl">0.702</span>, <span class="fl">0.757</span>, <span class="fl">0.750</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb31-10"><a href="#cb31-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tabla</span>()</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div id="tbl-equidad" class="cell quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-equidad-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Tabla 21: Desempeño del bosque aleatorio por grupo en la prueba final (8 994 niños, umbral 0,27)
+</figcaption>
+<div aria-describedby="tbl-equidad-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div class="cell-output-display">
+<table class="do-not-create-environment cell caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 10%">
+<col style="width: 22%">
+<col style="width: 7%">
+<col style="width: 15%">
+<col style="width: 17%">
+<col style="width: 20%">
+<col style="width: 7%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Atributo</th>
+<th style="text-align: left;">Grupo</th>
+<th style="text-align: right;">Niños</th>
+<th style="text-align: right;">% con anemia</th>
+<th style="text-align: right;">Sensibilidad %</th>
+<th style="text-align: right;">Falsas alarmas %</th>
+<th style="text-align: right;">AUC</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Quintil</td>
+<td style="text-align: left;">Q1-Q2 (más pobres)</td>
+<td style="text-align: right;">5 196</td>
+<td style="text-align: right;">41,1</td>
+<td style="text-align: right;">86,4</td>
+<td style="text-align: right;">57,2</td>
+<td style="text-align: right;">0,748</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Quintil</td>
+<td style="text-align: left;">Q3-Q5</td>
+<td style="text-align: right;">3 798</td>
+<td style="text-align: right;">26,9</td>
+<td style="text-align: right;">69,3</td>
+<td style="text-align: right;">34,7</td>
+<td style="text-align: right;">0,733</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Área</td>
+<td style="text-align: left;">Rural</td>
+<td style="text-align: right;">2 729</td>
+<td style="text-align: right;">44,0</td>
+<td style="text-align: right;">90,1</td>
+<td style="text-align: right;">64,9</td>
+<td style="text-align: right;">0,738</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Área</td>
+<td style="text-align: left;">Urbana</td>
+<td style="text-align: right;">6 265</td>
+<td style="text-align: right;">31,3</td>
+<td style="text-align: right;">75,2</td>
+<td style="text-align: right;">39,9</td>
+<td style="text-align: right;">0,749</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Altitud</td>
+<td style="text-align: left;">2 500 m o más</td>
+<td style="text-align: right;">2 513</td>
+<td style="text-align: right;">46,0</td>
+<td style="text-align: right;">91,5</td>
+<td style="text-align: right;">70,2</td>
+<td style="text-align: right;">0,737</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Altitud</td>
+<td style="text-align: left;">Menos de 2 500 m</td>
+<td style="text-align: right;">6 481</td>
+<td style="text-align: right;">30,9</td>
+<td style="text-align: right;">74,7</td>
+<td style="text-align: right;">39,2</td>
+<td style="text-align: right;">0,745</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Edad</td>
+<td style="text-align: left;">6-23 meses</td>
+<td style="text-align: right;">2 890</td>
+<td style="text-align: right;">55,1</td>
+<td style="text-align: right;">97,8</td>
+<td style="text-align: right;">90,4</td>
+<td style="text-align: right;">0,706</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Edad</td>
+<td style="text-align: left;">24-59 meses</td>
+<td style="text-align: right;">6 104</td>
+<td style="text-align: right;">25,7</td>
+<td style="text-align: right;">63,6</td>
+<td style="text-align: right;">33,9</td>
+<td style="text-align: right;">0,702</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Sexo</td>
+<td style="text-align: left;">Hombre</td>
+<td style="text-align: right;">4 601</td>
+<td style="text-align: right;">36,4</td>
+<td style="text-align: right;">81,8</td>
+<td style="text-align: right;">47,2</td>
+<td style="text-align: right;">0,757</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sexo</td>
+<td style="text-align: left;">Mujer</td>
+<td style="text-align: right;">4 393</td>
+<td style="text-align: right;">33,7</td>
+<td style="text-align: right;">79,7</td>
+<td style="text-align: right;">45,7</td>
+<td style="text-align: right;">0,750</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</figure>
+</div>
+</div>
+<p><strong>Resultado:</strong> al modelo se le escaparon más niños con anemia en los grupos donde la anemia es menos frecuente: hogares de los quintiles Q3-Q5 (sensibilidad de 69 % frente a 86 % en Q1-Q2), zona urbana (75 % frente a 90 %), menos de 2 500 m (75 % frente a 92 %) y niños de 24 a 59 meses (64 % frente a 98 %). En cambio, en los grupos con más anemia dio más falsas alarmas: en los niños de 6 a 23 meses priorizó al 95 % y las falsas alarmas llegaron al 90 %. Por sexo no hubo una brecha importante (82 % y 80 %). Las brechas se explican sobre todo por la <strong>prevalencia distinta</strong> entre grupos: con un solo umbral, el modelo prioriza a los grupos con más anemia.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Ver código</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">Prueba =</span> <span class="fu">c</span>(<span class="st">&quot;Modelo original (umbral 0,27 para todos)&quot;</span>, <span class="st">&quot;Modelo sin el quintil&quot;</span>,</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>             <span class="st">&quot;Umbral por quintil (0,31 en Q1-Q2 y 0,20 en Q3-Q5)&quot;</span>),</span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Sensibilidad Q1-Q2</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="st">&quot;86 %&quot;</span>, <span class="st">&quot;86 %&quot;</span>, <span class="st">&quot;82 %&quot;</span>),</span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Sensibilidad Q3-Q5</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="st">&quot;69 %&quot;</span>, <span class="st">&quot;70 %&quot;</span>, <span class="st">&quot;82 %&quot;</span>),</span>
+<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Brecha (puntos)</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="st">&quot;17,1&quot;</span>, <span class="st">&quot;15,5&quot;</span>, <span class="st">&quot;0,6&quot;</span>),</span>
+<span id="cb32-7"><a href="#cb32-7" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Falsas alarmas Q3-Q5</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">c</span>(<span class="st">&quot;35 %&quot;</span>, <span class="st">&quot;35 %&quot;</span>, <span class="st">&quot;53 %&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb32-8"><a href="#cb32-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tabla</span>()</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div id="tbl-equidad-correccion" class="cell quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-equidad-correccion-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Tabla 22: Variable sustituta y corrección de la brecha por quintil de riqueza
+</figcaption>
+<div aria-describedby="tbl-equidad-correccion-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div class="cell-output-display">
+<table class="do-not-create-environment cell caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 40%">
+<col style="width: 15%">
+<col style="width: 15%">
+<col style="width: 12%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Prueba</th>
+<th style="text-align: left;">Sensibilidad Q1-Q2</th>
+<th style="text-align: left;">Sensibilidad Q3-Q5</th>
+<th style="text-align: left;">Brecha (puntos)</th>
+<th style="text-align: left;">Falsas alarmas Q3-Q5</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Modelo original (umbral 0,27 para todos)</td>
+<td style="text-align: left;">86 %</td>
+<td style="text-align: left;">69 %</td>
+<td style="text-align: left;">17,1</td>
+<td style="text-align: left;">35 %</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Modelo sin el quintil</td>
+<td style="text-align: left;">86 %</td>
+<td style="text-align: left;">70 %</td>
+<td style="text-align: left;">15,5</td>
+<td style="text-align: left;">35 %</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Umbral por quintil (0,31 en Q1-Q2 y 0,20 en Q3-Q5)</td>
+<td style="text-align: left;">82 %</td>
+<td style="text-align: left;">82 %</td>
+<td style="text-align: left;">0,6</td>
+<td style="text-align: left;">53 %</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</figure>
+</div>
+</div>
+<p><strong>Resultado:</strong> retirar el quintil <strong>no cerró la brecha</strong>, porque las demás variables lo delatan: un bosque aleatorio adivinó si el hogar pertenece a Q1-Q2 con un AUC de 0,92, sobre todo a partir del desagüe por red pública, el área de residencia y la pobreza distrital (variables sustitutas). Un umbral distinto para cada quintil igualó la sensibilidad (82 % en ambos grupos), a costa de más falsas alarmas en Q3-Q5 (de 35 % a 53 %). En un tamizaje, ese costo es aceptable: una falsa alarma cuesta un dosaje de hemoglobina.</p>
+<p><strong>Ficha de equidad.</strong> <em>Qué se revisó:</em> el desempeño por quintil, área, altitud, edad y sexo, en la prueba final (n = 8 994) y con el umbral de 0,27. <em>Qué se encontró:</em> el modelo detecta peor la anemia de los niños de hogares menos pobres, urbanos, de baja altitud y mayores de 2 años; por sexo no hay brecha. <em>Qué se intentó:</em> quitar el quintil no cerró la brecha; un umbral por quintil la cerró, con más falsas alarmas. <em>Limitación:</em> un solo dosaje de hemoglobina, sin el diseño muestral complejo y sin auditar combinaciones de grupos (por ejemplo, rural y de altura). <em>Uso previsto:</em> priorizar a qué niños medir primero la hemoglobina; nunca reemplaza el dosaje ni se usa para negar atención o programas sociales.</p>
+</section>
+<section id="hallazgos-y-límites" class="level2" data-number="8.5">
+<h2 data-number="8.5" class="anchored" data-anchor-id="hallazgos-y-límites"><span class="header-section-number">8.5</span> Hallazgos y límites</h2>
 <ul>
 <li>El modelo discrimina de forma moderada (AUC ≈ 0,75); sirve para <strong>priorizar a quién medir</strong>, no para reemplazar el dosaje de hemoglobina.</li>
 <li>SHAP muestra en qué se apoya el modelo, <strong>no causas</strong>: la altitud probablemente refleja pobreza, ruralidad y acceso a servicios.</li>
-<li>Falta evaluar el desempeño por área y altitud, y la <strong>validación temporal</strong> (entrenar con 2024 y evaluar con 2025).</li>
+<li>La auditoría de equidad mostró que el modelo detecta peor la anemia donde es menos frecuente (hogares menos pobres, zona urbana, baja altitud y niños mayores); un umbral por grupo reduce la brecha a costa de más falsas alarmas.</li>
+<li>Falta la <strong>validación temporal</strong> (entrenar con 2024 y evaluar con 2025) y auditar combinaciones de grupos.</li>
 </ul>
 </section>
 </section>
@@ -4086,27 +4300,27 @@ Tabla 20: Contrafactual del caso 1448: variables reemplazadas por las de un ni�
 <div class="cell">
 <details class="code-fold">
 <summary>Ver código</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb31"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
-<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">Elemento =</span> <span class="fu">c</span>(<span class="st">&quot;Semilla&quot;</span>, <span class="st">&quot;R&quot;</span>, <span class="st">&quot;Python&quot;</span>, <span class="st">&quot;Cuadernos&quot;</span>, <span class="st">&quot;Repositorio&quot;</span>, <span class="st">&quot;Datos&quot;</span>),</span>
-<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">Detalle =</span> <span class="fu">c</span>(<span class="st">&quot;2026&quot;</span>,</span>
-<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;4.5.2 (versiones en renv.lock)&quot;</span>,</span>
-<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;3.13.18 · scikit-learn 1.6.1 · shap 0.54.1 · lime 0.2.0.1 (requirements.txt)&quot;</span>,</span>
-<span id="cb31-6"><a href="#cb31-6" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb&quot;</span>,</span>
-<span id="cb31-7"><a href="#cb31-7" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: 10.5281/zenodo.24696129&quot;</span>,</span>
-<span id="cb31-8"><a href="#cb31-8" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;Microdatos públicos del INEI; el conjunto curado no se publica (Ley N.° 29733)&quot;</span>)) <span class="sc">|&gt;</span></span>
-<span id="cb31-9"><a href="#cb31-9" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb33"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">Elemento =</span> <span class="fu">c</span>(<span class="st">&quot;Semilla&quot;</span>, <span class="st">&quot;R&quot;</span>, <span class="st">&quot;Python&quot;</span>, <span class="st">&quot;Cuadernos&quot;</span>, <span class="st">&quot;Repositorio&quot;</span>, <span class="st">&quot;Datos&quot;</span>),</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">Detalle =</span> <span class="fu">c</span>(<span class="st">&quot;2026&quot;</span>,</span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;4.5.2 (versiones en renv.lock)&quot;</span>,</span>
+<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;3.13.18 · scikit-learn 1.6.1 · shap 0.54.1 · lime 0.2.0.1 (requirements.txt)&quot;</span>,</span>
+<span id="cb33-6"><a href="#cb33-6" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb, S910_auditoria_equidad.ipynb&quot;</span>,</span>
+<span id="cb33-7"><a href="#cb33-7" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: 10.5281/zenodo.24696129&quot;</span>,</span>
+<span id="cb33-8"><a href="#cb33-8" aria-hidden="true" tabindex="-1"></a>              <span class="st">&quot;Microdatos públicos del INEI; el conjunto curado no se publica (Ley N.° 29733)&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb33-9"><a href="#cb33-9" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copiar al portapapeles" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div id="tbl-reproducibilidad" class="cell quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-tbl figure">
 <figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-reproducibilidad-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Tabla 21: Versiones y recursos para reproducir el análisis
+Tabla 23: Versiones y recursos para reproducir el análisis
 </figcaption>
 <div aria-describedby="tbl-reproducibilidad-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <div class="cell-output-display">
 <table class="do-not-create-environment cell caption-top table table-sm table-striped small">
 <colgroup>
-<col style="width: 13%">
-<col style="width: 86%">
+<col style="width: 10%">
+<col style="width: 89%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -4129,7 +4343,7 @@ Tabla 21: Versiones y recursos para reproducir el análisis
 </tr>
 <tr class="even">
 <td style="text-align: left;">Cuadernos</td>
-<td style="text-align: left;">S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb</td>
+<td style="text-align: left;">S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb, S910_auditoria_equidad.ipynb</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Repositorio</td>

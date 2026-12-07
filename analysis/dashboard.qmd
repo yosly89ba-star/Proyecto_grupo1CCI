@@ -347,6 +347,74 @@ Niño de **44 meses**, que vive a **98 m s. n. m.** y cuya **madre tiene anemia*
 **Lección:** el modelo ve la anemia como un problema de bebés y de la sierra. **Si la madre tiene anemia, conviene medir también al niño**, sin importar su edad.
 :::
 
+# Equidad
+
+## Row
+
+```{r}
+#| title: "¿Detecta igual a todos los niños? Sensibilidad por grupo (Random Forest del umbral 0,27, prueba final)"
+equidad <- tibble(
+  Atributo = rep(c("Quintil", "Área", "Altitud", "Edad", "Sexo"), each = 2),
+  Grupo = c("Q1-Q2 (más pobres)", "Q3-Q5", "Rural", "Urbana", "2 500 m o más", "Menos de 2 500 m",
+            "6-23 meses", "24-59 meses", "Hombre", "Mujer"),
+  ninos = c(5196, 3798, 2729, 6265, 2513, 6481, 2890, 6104, 4601, 4393),
+  prev = c(41.1, 26.9, 44.0, 31.3, 46.0, 30.9, 55.1, 25.7, 36.4, 33.7),
+  sens = c(86.4, 69.3, 90.1, 75.2, 91.5, 74.7, 97.8, 63.6, 81.8, 79.7),
+  fa   = c(57.2, 34.7, 64.9, 39.9, 70.2, 39.2, 90.4, 33.9, 47.2, 45.7),
+  auc  = c(0.748, 0.733, 0.738, 0.749, 0.737, 0.745, 0.706, 0.702, 0.757, 0.750))
+
+equidad |>
+  mutate(Atributo = factor(Atributo, levels = c("Quintil", "Área", "Altitud", "Edad", "Sexo"))) |>
+  ggplot(aes(sens, Grupo)) +
+  geom_segment(aes(x = 50, xend = sens, yend = Grupo), colour = "grey80", linewidth = 1) +
+  geom_point(aes(colour = sens < 75), size = 5) +
+  geom_text(aes(label = paste0(coma(sens, 0), " %")), hjust = -0.5, size = 4) +
+  geom_vline(xintercept = 81, linetype = 2, colour = azul) +
+  facet_grid(Atributo ~ ., scales = "free_y", space = "free_y") +
+  scale_colour_manual(values = c(`TRUE` = rojo, `FALSE` = verde), guide = "none") +
+  scale_x_continuous(limits = c(50, 105)) +
+  labs(x = "% de niños con anemia detectados (línea: total, 81 %)", y = NULL) +
+  tema + theme(strip.text.y = element_text(angle = 0, face = "bold", colour = azul))
+```
+
+```{r}
+#| title: "Tabla de la auditoría por grupo (prueba final, 8 994 niños)"
+equidad |>
+  transmute(Atributo, Grupo, `Niños` = ninos, `% con anemia` = coma(prev),
+            `Sensibilidad %` = coma(sens), `Falsas alarmas %` = coma(fa),
+            AUC = format(auc, decimal.mark = ",")) |>
+  knitr::kable(format.args = list(big.mark = " "))
+```
+
+## Row {height=38%}
+
+::: {.card title="Lo que encontró la auditoría"}
+- **Se le escapan más casos donde la anemia es menos frecuente:** hogares de Q3-Q5 (69 %), zona urbana (75 %), menos de 2 500 m (75 %) y niños de 24 a 59 meses (64 %).
+- **Prioriza de más donde es más frecuente:** en los niños de 6 a 23 meses marca al 95 %, y las falsas alarmas llegan al 90 %.
+- **Por sexo no hay brecha** (82 % y 80 %), y eso también se reporta.
+- La brecha nace de la **prevalencia distinta** entre grupos: con un solo umbral, el modelo prioriza a los grupos con más anemia.
+:::
+
+::: {.card title="¿Basta con quitar el quintil?"}
+**No.** Sin el quintil, la brecha solo baja de 17 a 16 puntos. Las demás variables **delatan** el quintil: se adivina con un **AUC de 0,92**, sobre todo por el **desagüe por red pública**, el **área** y la **pobreza distrital** (variables sustitutas).
+:::
+
+```{r}
+#| title: "Corrección: un umbral por quintil, elegido en la validación cruzada"
+tibble(
+  ` ` = c("Antes (0,27 para todos)", "Después (0,31 y 0,20)"),
+  `Sensibilidad Q1-Q2` = c("86 %", "82 %"), `Sensibilidad Q3-Q5` = c("69 %", "82 %"),
+  `Brecha` = c("17,1 puntos", "0,6 puntos"),
+  `Falsas alarmas Q3-Q5` = c("35 %", "53 %")) |>
+  knitr::kable()
+```
+
+## Row {height=30%}
+
+::: {.card title="Ficha de equidad"}
+**Qué revisamos:** el desempeño del modelo por quintil, área, altitud, edad y sexo, en la prueba final (n = 8 994) y con el umbral de 0,27. **Qué encontramos:** el Random Forest detecta al 86 % de los niños con anemia de los hogares más pobres y al 69 % de los de Q3-Q5; la mayor brecha es por edad (98 % frente a 64 %); por sexo no hay brecha. **Qué intentamos:** quitar el quintil no cerró la brecha (el quintil se adivina con AUC = 0,92); un umbral por quintil la cerró (82 % y 82 %), a costa de más falsas alarmas en Q3-Q5 (53 %). **Limitación:** un solo dosaje de hemoglobina, sin el diseño muestral complejo, y sin auditar combinaciones de grupos (por ejemplo, rural y de altura). **Uso previsto:** priorizar a qué niños medir primero la hemoglobina; nunca reemplaza el dosaje ni se usa para negar atención o programas sociales.
+:::
+
 # Conclusiones
 
 ## Row
@@ -355,7 +423,7 @@ Niño de **44 meses**, que vive a **98 m s. n. m.** y cuya **madre tiene anemia*
 1. Con 23 factores de la ENDES, **la anemia se puede predecir con una discriminación moderada** (AUC ≈ 0,75). Los 7 modelos empataron; se eligió **Elastic Net** por ser el más sencillo.
 2. **El umbral importa más que el modelo:** con 0,5 se escapaba más de la mitad de los niños con anemia; con **0,27** se detecta al **81 %**, a cambio de más falsas alarmas.
 3. **La edad del niño, la altitud y la anemia de la madre** fueron las variables que más pesaron, en el bosque aleatorio (SHAP) y en Elastic Net (coeficientes). Esto confirma las hipótesis H1, H2 y H4.
-4. El modelo **falla más en niños mayores de zonas bajas**: la anemia materna podría usarse como criterio adicional de tamizaje.
+4. El modelo **falla más en niños mayores, urbanos, de zonas bajas y de hogares menos pobres** (auditoría de equidad): con un solo umbral se escapan más casos donde la anemia es menos frecuente. Un umbral por grupo cierra la brecha, y la anemia materna podría usarse como criterio adicional de tamizaje.
 5. **Uso recomendado:** priorizar a qué niños medir la hemoglobina primero. **No reemplaza** el dosaje.
 :::
 
@@ -366,7 +434,7 @@ Niño de **44 meses**, que vive a **98 m s. n. m.** y cuya **madre tiene anemia*
 - La ENDES es **transversal**: el modelo muestra **asociaciones, no causas**. La altitud probablemente refleja pobreza, ruralidad y acceso a servicios.
 - Faltan variables clave (dieta, parasitosis, infecciones recientes), lo que explica un AUC moderado.
 - Casi la mitad de los niños sin anemia recibe una falsa alarma con el umbral 0,27.
-- **Pendiente:** la validación temporal (entrenar con 2024 y evaluar con 2025) y el desempeño por área y altitud.
+- **Pendiente:** la validación temporal (entrenar con 2024 y evaluar con 2025) y la auditoría de combinaciones de grupos (por ejemplo, rural y de altura).
 :::
 
 ```{r}
@@ -376,7 +444,7 @@ tibble(
   Detalle = c("2026",
               "4.5.2 (versiones en renv.lock)",
               "3.13.18 · scikit-learn 1.6.1 · shap 0.54.1 · lime 0.2.0.1 (requirements.txt)",
-              "S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb",
+              "S3S4_parte2.ipynb, S56_red_con_mis_datos.ipynb, S78_interpretacion_RF.ipynb, S910_auditoria_equidad.ipynb",
               "github.com/yosly89ba-star/Proyecto_grupo1CCI · DOI: 10.5281/zenodo.24696129",
               "Microdatos públicos del INEI (ENDES 2024, código 968; ENDES 2025, código 1036); el conjunto curado no se publica (Ley N.° 29733). Este tablero muestra resultados agregados y un caso anonimizado.")) |>
   knitr::kable()
