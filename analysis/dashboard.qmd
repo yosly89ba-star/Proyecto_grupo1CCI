@@ -74,8 +74,8 @@ list(icon = "graph-up-arrow", color = "warning", value = "0,755")
 
 ```{r}
 #| content: valuebox
-#| title: "Niños con anemia detectados (umbral 0,27)"
-list(icon = "search-heart", color = "success", value = "81 %")
+#| title: "Niños con anemia detectados (Elastic Net, umbral 0,26)"
+list(icon = "search-heart", color = "success", value = "80 %")
 ```
 
 ## Row
@@ -92,10 +92,11 @@ list(icon = "search-heart", color = "success", value = "81 %")
 
 ::: {.card title="Lo que encontramos"}
 1. **Todos los modelos empataron** (AUC ≈ 0,75): se eligió **Elastic Net**, el más sencillo.
-2. Con el umbral de 0,5 se escapaba **más de la mitad** de los niños con anemia; con **0,27** se detecta al **81 %**.
-3. Lo que más pesa: **la edad del niño**, **la altitud** y **la anemia de la madre**.
-4. El modelo falla más en **niños mayores de zonas bajas**.
-5. Sirve para **priorizar a quién medir**, no para reemplazar el dosaje de hemoglobina.
+2. Con el umbral de 0,5 se escapaba **más de la mitad** de los niños con anemia; con **0,26** se detecta al **80 %**.
+3. **Se mantiene en el tiempo:** entrenado con 2024, logró un AUC de **0,752** en la ENDES 2025.
+4. Lo que más pesa: **la edad del niño**, **la altitud** y **la anemia de la madre**.
+5. El modelo detecta menos a los **niños mayores, urbanos, de zonas bajas y de hogares menos pobres** (ver Equidad).
+6. Sirve para **priorizar a quién medir**, no para reemplazar el dosaje de hemoglobina.
 :::
 
 # Exploración
@@ -277,7 +278,7 @@ Con el umbral de siempre (0,5), **todos los modelos dejaron sin detectar a más 
 ## Row
 
 ```{r}
-#| title: "Con el umbral 0,27, el modelo detecta a 8 de cada 10 niños con anemia (prueba final, 8 994 niños)"
+#| title: "Bosque aleatorio de la interpretación con su umbral de 0,27 (prueba final, 8 994 niños)"
 imagen("roc_matriz_prueba_final.png")
 ```
 
@@ -286,16 +287,17 @@ imagen("roc_matriz_prueba_final.png")
 ```{r}
 #| title: "Bajar el umbral: menos niños se escapan, más falsas alarmas"
 tibble(
-  Umbral = c("0,5", "0,4", "0,3", "0,27 (elegido)"),
-  Conjunto = c("Validación cruzada", "Validación cruzada", "Validación cruzada", "Prueba final"),
-  Sensibilidad = c("46 %", "62 %", "76 %", "81 %"),
-  `Anemias no detectadas` = c(5078, 3640, 2303, 605),
-  `Falsas alarmas` = c(2422, 4260, 7139, 2711)) |>
+  Modelo = c(rep("Bosque aleatorio (S78)", 4), "Elastic Net (elegido)"),
+  Umbral = c("0,5", "0,4", "0,3", "0,27", "0,26"),
+  Conjunto = c("Validación cruzada", "Validación cruzada", "Validación cruzada", "Prueba final", "Prueba final"),
+  Sensibilidad = c("46 %", "62 %", "76 %", "81 %", "80 %"),
+  `Anemias no detectadas` = c(5078, 3640, 2303, 605, 632),
+  `Falsas alarmas` = c(2422, 4260, 7139, 2711, 2640)) |>
   knitr::kable(format.args = list(big.mark = " "))
 ```
 
-::: {.card title="¿Por qué 0,27?"}
-Es el **primer umbral que detecta al menos al 80 %** de los niños con anemia en la validación cruzada, y se eligió **antes** de mirar la prueba final. En la prueba se confirmó: **sensibilidad de 81 %** y **especificidad de 54 %**.
+::: {.card title="¿Cómo se elige el umbral?"}
+Es el **primer umbral que detecta al menos al 80 %** de los niños con anemia en la validación cruzada, y se elige **antes** de mirar la prueba final. Para **Elastic Net, el modelo elegido, es 0,26**: en la prueba detectó a 2 526 de 3 158 niños con anemia (**sensibilidad de 80 %**, especificidad de 55 %). Para el bosque aleatorio de la interpretación fue 0,27 (sensibilidad de 81 %).
 
 En un tamizaje, una falsa alarma cuesta un dosaje de hemoglobina (rápido y barato); un niño con anemia no detectado puede sufrir daños en su desarrollo. Por eso se aceptan más falsas alarmas.
 :::
@@ -352,16 +354,16 @@ Niño de **44 meses**, que vive a **98 m s. n. m.** y cuya **madre tiene anemia*
 ## Row
 
 ```{r}
-#| title: "¿Detecta igual a todos los niños? Sensibilidad por grupo (Random Forest del umbral 0,27, prueba final)"
+#| title: "¿Detecta igual a todos los niños? Sensibilidad por grupo (Elastic Net, umbral 0,26, prueba final)"
 equidad <- tibble(
   Atributo = rep(c("Quintil", "Área", "Altitud", "Edad", "Sexo"), each = 2),
   Grupo = c("Q1-Q2 (más pobres)", "Q3-Q5", "Rural", "Urbana", "2 500 m o más", "Menos de 2 500 m",
             "6-23 meses", "24-59 meses", "Hombre", "Mujer"),
   ninos = c(5196, 3798, 2729, 6265, 2513, 6481, 2890, 6104, 4601, 4393),
   prev = c(41.1, 26.9, 44.0, 31.3, 46.0, 30.9, 55.1, 25.7, 36.4, 33.7),
-  sens = c(86.4, 69.3, 90.1, 75.2, 91.5, 74.7, 97.8, 63.6, 81.8, 79.7),
-  fa   = c(57.2, 34.7, 64.9, 39.9, 70.2, 39.2, 90.4, 33.9, 47.2, 45.7),
-  auc  = c(0.748, 0.733, 0.738, 0.749, 0.737, 0.745, 0.706, 0.702, 0.757, 0.750))
+  sens = c(85.9, 67.7, 87.9, 75.1, 90.1, 74.2, 98.7, 60.9, 81.6, 78.2),
+  fa   = c(57.4, 31.8, 62.0, 39.3, 66.3, 38.8, 93.7, 31.4, 48.2, 42.2),
+  auc  = c(0.747, 0.736, 0.731, 0.753, 0.740, 0.746, 0.707, 0.700, 0.756, 0.754))
 
 equidad |>
   mutate(Atributo = factor(Atributo, levels = c("Quintil", "Área", "Altitud", "Edad", "Sexo"))) |>
@@ -369,16 +371,16 @@ equidad |>
   geom_segment(aes(x = 50, xend = sens, yend = Grupo), colour = "grey80", linewidth = 1) +
   geom_point(aes(colour = sens < 75), size = 5) +
   geom_text(aes(label = paste0(coma(sens, 0), " %")), hjust = -0.5, size = 4) +
-  geom_vline(xintercept = 81, linetype = 2, colour = azul) +
+  geom_vline(xintercept = 80, linetype = 2, colour = azul) +
   facet_grid(Atributo ~ ., scales = "free_y", space = "free_y") +
   scale_colour_manual(values = c(`TRUE` = rojo, `FALSE` = verde), guide = "none") +
   scale_x_continuous(limits = c(50, 105)) +
-  labs(x = "% de niños con anemia detectados (línea: total, 81 %)", y = NULL) +
+  labs(x = "% de niños con anemia detectados (línea: total, 80 %)", y = NULL) +
   tema + theme(strip.text.y = element_text(angle = 0, face = "bold", colour = azul))
 ```
 
 ```{r}
-#| title: "Tabla de la auditoría por grupo (prueba final, 8 994 niños)"
+#| title: "Tabla de la auditoría por grupo (Elastic Net, prueba final, 8 994 niños)"
 equidad |>
   transmute(Atributo, Grupo, `Niños` = ninos, `% con anemia` = coma(prev),
             `Sensibilidad %` = coma(sens), `Falsas alarmas %` = coma(fa),
@@ -389,30 +391,42 @@ equidad |>
 ## Row {height=38%}
 
 ::: {.card title="Lo que encontró la auditoría"}
-- **Se le escapan más casos donde la anemia es menos frecuente:** hogares de Q3-Q5 (69 %), zona urbana (75 %), menos de 2 500 m (75 %) y niños de 24 a 59 meses (64 %).
-- **Prioriza de más donde es más frecuente:** en los niños de 6 a 23 meses marca al 95 %, y las falsas alarmas llegan al 90 %.
-- **Por sexo no hay brecha** (82 % y 80 %), y eso también se reporta.
-- La brecha nace de la **prevalencia distinta** entre grupos: con un solo umbral, el modelo prioriza a los grupos con más anemia.
+- **Se le escapan más casos donde la anemia es menos frecuente:** hogares de Q3-Q5 (68 %), zona urbana (75 %), menos de 2 500 m (74 %) y niños de 24 a 59 meses (61 %).
+- **Prioriza de más donde es más frecuente:** en los niños de 6 a 23 meses marca al 97 %, y las falsas alarmas llegan al 94 %.
+- **Por sexo no hay brecha** (82 % y 78 %), y eso también se reporta.
+- El AUC es parecido entre grupos: la brecha nace de aplicar **un solo umbral a grupos con prevalencia distinta**.
 :::
 
 ::: {.card title="¿Basta con quitar el quintil?"}
-**No.** Sin el quintil, la brecha solo baja de 17 a 16 puntos. Las demás variables **delatan** el quintil: se adivina con un **AUC de 0,92**, sobre todo por el **desagüe por red pública**, el **área** y la **pobreza distrital** (variables sustitutas).
+**No.** Sin el quintil, la brecha solo baja de 18 a 16 puntos. Las demás variables **delatan** el quintil: se adivina con un **AUC de 0,92**, sobre todo por el **desagüe por red pública**, el **área** y la **pobreza distrital** (variables sustitutas).
 :::
 
 ```{r}
 #| title: "Corrección: un umbral por quintil, elegido en la validación cruzada"
 tibble(
-  ` ` = c("Antes (0,27 para todos)", "Después (0,31 y 0,20)"),
-  `Sensibilidad Q1-Q2` = c("86 %", "82 %"), `Sensibilidad Q3-Q5` = c("69 %", "82 %"),
-  `Brecha` = c("17,1 puntos", "0,6 puntos"),
-  `Falsas alarmas Q3-Q5` = c("35 %", "53 %")) |>
+  ` ` = c("Antes (0,26 para todos)", "Después (0,30 y 0,19)"),
+  `Sensibilidad Q1-Q2` = c("86 %", "80 %"), `Sensibilidad Q3-Q5` = c("68 %", "80 %"),
+  `Brecha` = c("18,2 puntos", "0,1 puntos"),
+  `Falsas alarmas Q3-Q5` = c("32 %", "49 %")) |>
   knitr::kable()
 ```
 
-## Row {height=30%}
+## Row {height=34%}
+
+```{r}
+#| title: "Validación temporal: entrenado con la ENDES 2024 y evaluado con la ENDES 2025 (17 616 niños)"
+tibble(
+  Grupo = c("Total", "Rural", "Urbana", "2 500 m o más", "Menos de 2 500 m"),
+  `Niños` = c(17616, 5201, 12415, 4642, 12974),
+  AUC = c("0,752 (0,744 a 0,759)", "0,737", "0,751", "0,726", "0,749"),
+  `Sensibilidad (umbral 0,26)` = c("80 %", "89 %", "75 %", "90 %", "75 %"),
+  `Anemia observada` = c("34,4 %", "41,5 %", "31,4 %", "44,7 %", "30,7 %"),
+  `Anemia predicha` = c("35,1 %", "42,6 %", "32,0 %", "45,9 %", "31,3 %")) |>
+  knitr::kable(format.args = list(big.mark = " "))
+```
 
 ::: {.card title="Ficha de equidad"}
-**Qué revisamos:** el desempeño del modelo por quintil, área, altitud, edad y sexo, en la prueba final (n = 8 994) y con el umbral de 0,27. **Qué encontramos:** el Random Forest detecta al 86 % de los niños con anemia de los hogares más pobres y al 69 % de los de Q3-Q5; la mayor brecha es por edad (98 % frente a 64 %); por sexo no hay brecha. **Qué intentamos:** quitar el quintil no cerró la brecha (el quintil se adivina con AUC = 0,92); un umbral por quintil la cerró (82 % y 82 %), a costa de más falsas alarmas en Q3-Q5 (53 %). **Limitación:** un solo dosaje de hemoglobina, sin el diseño muestral complejo, y sin auditar combinaciones de grupos (por ejemplo, rural y de altura). **Uso previsto:** priorizar a qué niños medir primero la hemoglobina; nunca reemplaza el dosaje ni se usa para negar atención o programas sociales.
+**Qué revisamos:** el desempeño de Elastic Net por quintil, área, altitud, edad y sexo, en la prueba final (n = 8 994) y con el umbral de 0,26. **Qué encontramos:** detecta al 86 % de los niños con anemia de los hogares más pobres y al 68 % de los de Q3-Q5; la mayor brecha es por edad (99 % frente a 61 %); por sexo no hay brecha. **Qué intentamos:** quitar el quintil no cerró la brecha (el quintil se adivina con AUC = 0,92); un umbral por quintil la cerró (80 % y 80 %), a costa de más falsas alarmas en Q3-Q5 (49 %). **Limitación:** un solo dosaje de hemoglobina, sin el diseño muestral complejo y sin auditar combinaciones de grupos. **Uso previsto:** priorizar a qué niños medir primero la hemoglobina; nunca reemplaza el dosaje ni se usa para negar atención o programas sociales.
 :::
 
 # Conclusiones
@@ -421,10 +435,11 @@ tibble(
 
 ::: {.card title="Conclusiones"}
 1. Con 23 factores de la ENDES, **la anemia se puede predecir con una discriminación moderada** (AUC ≈ 0,75). Los 7 modelos empataron; se eligió **Elastic Net** por ser el más sencillo.
-2. **El umbral importa más que el modelo:** con 0,5 se escapaba más de la mitad de los niños con anemia; con **0,27** se detecta al **81 %**, a cambio de más falsas alarmas.
-3. **La edad del niño, la altitud y la anemia de la madre** fueron las variables que más pesaron, en el bosque aleatorio (SHAP) y en Elastic Net (coeficientes). Esto confirma las hipótesis H1, H2 y H4.
-4. El modelo **falla más en niños mayores, urbanos, de zonas bajas y de hogares menos pobres** (auditoría de equidad): con un solo umbral se escapan más casos donde la anemia es menos frecuente. Un umbral por grupo cierra la brecha, y la anemia materna podría usarse como criterio adicional de tamizaje.
-5. **Uso recomendado:** priorizar a qué niños medir la hemoglobina primero. **No reemplaza** el dosaje.
+2. **El umbral importa más que el modelo:** con 0,5 se escapaba más de la mitad de los niños con anemia; con **0,26**, Elastic Net detecta al **80 %**, a cambio de más falsas alarmas.
+3. **El modelo se mantiene en el tiempo:** entrenado con la ENDES 2024, obtuvo un AUC de **0,752** en la ENDES 2025 y estuvo bien calibrado (34,4 % observado y 35,1 % predicho).
+4. **La edad del niño, la altitud y la anemia de la madre** fueron las variables que más pesaron, en el bosque aleatorio (SHAP) y en Elastic Net (coeficientes). Esto confirma las hipótesis H1, H2 y H4.
+5. El modelo **falla más en niños mayores, urbanos, de zonas bajas y de hogares menos pobres** (auditoría de equidad): con un solo umbral se escapan más casos donde la anemia es menos frecuente. Un umbral por grupo cierra la brecha, y la anemia materna podría usarse como criterio adicional de tamizaje.
+6. **Uso recomendado:** priorizar a qué niños medir la hemoglobina primero. **No reemplaza** el dosaje.
 :::
 
 
@@ -434,7 +449,7 @@ tibble(
 - La ENDES es **transversal**: el modelo muestra **asociaciones, no causas**. La altitud probablemente refleja pobreza, ruralidad y acceso a servicios.
 - Faltan variables clave (dieta, parasitosis, infecciones recientes), lo que explica un AUC moderado.
 - Casi la mitad de los niños sin anemia recibe una falsa alarma con el umbral 0,27.
-- **Pendiente:** la validación temporal (entrenar con 2024 y evaluar con 2025) y la auditoría de combinaciones de grupos (por ejemplo, rural y de altura).
+- La validación temporal abarcó solo dos ediciones de la ENDES; falta auditar combinaciones de grupos (por ejemplo, rural y de altura).
 :::
 
 ```{r}
